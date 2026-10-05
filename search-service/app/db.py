@@ -1,12 +1,12 @@
-import os
-import mysql.connector
+﻿import os
+import pymysql
 from dotenv import load_dotenv
 
 load_dotenv()
 
 
 def get_db_connection():
-    return mysql.connector.connect(
+    return pymysql.connect(
         host=os.getenv("DB_HOST"),
         port=int(os.getenv("DB_PORT", 3306)),
         user=os.getenv("DB_USER"),
