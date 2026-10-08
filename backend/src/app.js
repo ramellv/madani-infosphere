@@ -1,4 +1,4 @@
-﻿'use strict';
+'use strict';
 
 /**
  * app.js
@@ -10,6 +10,8 @@ const express = require('express');
 const cors = require('cors');
 const env = require('./config/env');
 const healthRoutes = require('./routes/health.routes');
+const authRoutes = require('./routes/auth.routes');
+const cookieParser = require('./middleware/cookieParser');
 const notFound = require('./middleware/notFound');
 const { errorHandler } = require('./middleware/errorHandler');
 
@@ -23,9 +25,11 @@ app.use(
   })
 );
 app.use(express.json({ limit: '1mb' }));
+app.use(cookieParser);
 
 // Mount routes
 app.use('/api', healthRoutes);
+app.use('/api/auth', authRoutes);
 
 // 404 handler for unknown routes (AC-0.4)
 app.use(notFound);

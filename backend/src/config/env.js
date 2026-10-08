@@ -53,6 +53,7 @@ const env = {
   jwt: {
     accessSecret: process.env.JWT_ACCESS_SECRET,
     accessExpiresIn: process.env.JWT_ACCESS_EXPIRES_IN || '15m',
+    issuer: process.env.JWT_ISSUER || 'madani-infosphere',
   },
 
   refreshTokenTtlDays: parseInt(process.env.REFRESH_TOKEN_TTL_DAYS, 10) || 7,
@@ -60,7 +61,7 @@ const env = {
 
   cookie: {
     secure: process.env.COOKIE_SECURE === 'true',
-    sameSite: process.env.COOKIE_SAMESITE || 'lax',
+    sameSite: process.env.COOKIE_SAMESITE || process.env.COOKIE_SAME_SITE || 'lax',
     domain: process.env.COOKIE_DOMAIN || undefined,
   },
 
