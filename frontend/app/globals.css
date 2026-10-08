@@ -1,26 +1,83 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* Brand Colors (FINAL) */
+  --color-primary: #88AE41;
+  --color-primary-light: #E4FFD2;
+  --color-primary-dark: #366B14;
+  --color-brown: #805433;
+  --color-brown-hover: #6A4428;
+  --color-brown-light: #F7EFE9;
+  --color-white: #FFFFFF;
+
+  /* Canvas & Backgrounds (PROPOSED) */
+  --color-canvas: #F8FBEF;
+  --color-bg-page: #F8FBEF;
+  --color-surface: #FFFFFF;
+
+  /* Typography / Content Colors (PROPOSED) */
+  --color-text-primary: #2D3748;
+  --color-text-muted: #6B7280;
+  --color-text-subtle: #9CA3AF;
+
+  /* Borders & Dividers (PROPOSED) */
+  --color-border-default: #E5E7EB;
+  --color-border-subtle: #F0F4E8;
+
+  /* Functional / Semantic Feedback (PROPOSED) */
+  --color-success: #2E7D32;
+  --color-success-light: #EDF7ED;
+  --color-warning: #ED6C02;
+  --color-warning-light: #FFF4E5;
+  --color-error: #D32F2F;
+  --color-error-light: #FDEDED;
+  --color-info: #0288D1;
+  --color-info-light: #E1F5FE;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+@theme {
+  --font-sora: var(--font-sora), system-ui, sans-serif;
+  --font-sans: var(--font-open-sans), system-ui, sans-serif;
+  --font-heading: var(--font-sora), system-ui, sans-serif;
+  --font-body: var(--font-open-sans), system-ui, sans-serif;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --color-primary: var(--color-primary);
+  --color-primary-light: var(--color-primary-light);
+  --color-primary-dark: var(--color-primary-dark);
+  --color-brown: var(--color-brown);
+  --color-brown-hover: var(--color-brown-hover);
+  --color-brown-light: var(--color-brown-light);
+  --color-white: var(--color-white);
+
+  --color-canvas: var(--color-canvas);
+  --color-bg-page: var(--color-bg-page);
+  --color-surface: var(--color-surface);
+
+  --color-text-primary: var(--color-text-primary);
+  --color-text-muted: var(--color-text-muted);
+  --color-text-subtle: var(--color-text-subtle);
+
+  --color-border-default: var(--color-border-default);
+  --color-border-subtle: var(--color-border-subtle);
+
+  --color-success: var(--color-success);
+  --color-success-light: var(--color-success-light);
+  --color-warning: var(--color-warning);
+  --color-warning-light: var(--color-warning-light);
+  --color-error: var(--color-error);
+  --color-error-light: var(--color-error-light);
+  --color-info: var(--color-info);
+  --color-info-light: var(--color-info-light);
+
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-pill: 9999px;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--color-canvas);
+  color: var(--color-text-primary);
+  font-family: var(--font-open-sans), system-ui, sans-serif;
 }
