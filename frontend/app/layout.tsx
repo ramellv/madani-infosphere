@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Sora, Open_Sans } from "next/font/google";
+import { AuthProvider } from "@/lib/auth";
 import "./globals.css";
 
 const sora = Sora({
@@ -33,7 +34,7 @@ export default function RootLayout({
       className={`${sora.variable} ${openSans.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col font-sans bg-canvas text-text-primary">
-        {children}
+        <AuthProvider>{children}</AuthProvider>
       </body>
     </html>
   );
