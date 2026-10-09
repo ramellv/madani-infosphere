@@ -6,7 +6,7 @@ import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { AvatarMenu, type UserProfileSummary } from "./AvatarMenu";
 import { PageContainer } from "./PageContainer";
-import { BrandLogo } from "@/components/ui/BrandLogo";
+import { BrandLogo } from "@/components/ui";
 import { cn } from "@/lib/utils";
 
 export interface NavItem {
@@ -56,7 +56,7 @@ export function TopNavbar({
         className
       )}
     >
-      <PageContainer>
+      <PageContainer maxWidth="7xl">
         <div className="flex h-16 items-center justify-between gap-4">
           {/* Left: Brand Identity */}
           <div className="flex items-center gap-3 shrink-0">
