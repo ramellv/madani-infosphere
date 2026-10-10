@@ -19,7 +19,7 @@ export function Footer({ className, ...props }: FooterProps) {
       )}
       {...props}
     >
-      <PageContainer maxWidth="7xl">
+      <PageContainer maxWidth="full">
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left">
           {/* Brand Name */}
           <div className="flex items-center gap-2">

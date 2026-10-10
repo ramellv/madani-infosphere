@@ -107,7 +107,7 @@ export default function LoginPage() {
       <div className="relative hidden lg:flex lg:w-1/2 xl:w-7/12 min-h-screen overflow-hidden bg-[#1E2D12]">
         <Image
           src="/background-login.jpg"
-          alt="Hutan Tropis Indonesia — Yayasan Madani Berkelanjutan"
+          alt="Hutan Tropis Indonesia - Yayasan Madani Berkelanjutan"
           fill
           priority
           sizes="(max-width: 1024px) 100vw, 60vw"
@@ -120,7 +120,7 @@ export default function LoginPage() {
         />
 
         {/* Hero Narrative Overlay (Vertically Centered) */}
-        <div className="relative z-10 flex flex-col justify-center p-12 xl:p-16 text-white max-w-xl my-auto">
+        <div className="relative z-10 flex flex-col justify-center p-8 lg:p-10 xl:p-16 text-white max-w-xl xl:max-w-2xl my-auto">
           <h1 className="font-heading font-bold text-3xl sm:text-4xl xl:text-[44px] leading-tight tracking-tight drop-shadow-md">
             Halo Sobat Madani!
           </h1>
@@ -128,8 +128,10 @@ export default function LoginPage() {
             Senang Bertemu<br />
             Denganmu Kembali!
           </p>
-          <div className="font-sans text-sm sm:text-base xl:text-[17px] leading-relaxed text-[#9FD347] drop-shadow-sm">
-            <p>Sistem manajemen pengetahuan dan dokumentasi internal</p>
+          <div className="font-sans text-sm sm:text-[15px] xl:text-[17px] leading-relaxed text-[#9FD347] drop-shadow-sm">
+            <p className="whitespace-normal lg:whitespace-nowrap">
+              Sistem manajemen pengetahuan dan dokumentasi internal
+            </p>
             <p className="font-semibold">Yayasan Madani Berkelanjutan</p>
           </div>
         </div>

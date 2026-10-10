@@ -13,5 +13,6 @@ export type { PageContainerProps } from "@/components/layout/PageContainer";
 export type { TopNavbarProps, NavItem } from "@/components/layout/TopNavbar";
 export type { AvatarMenuProps, UserProfileSummary } from "@/components/layout/AvatarMenu";
 export type { FooterProps } from "@/components/layout/Footer";
+export type { ProtectedRouteProps } from "@/components/layout/ProtectedRoute";
 
 export * from "./auth";

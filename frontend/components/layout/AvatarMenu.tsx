@@ -20,6 +20,7 @@ export interface AvatarMenuProps {
   onLogoutClick?: () => void;
   settingsHref?: string;
   adminPanelHref?: string;
+  kelolaContactPersonHref?: string;
   className?: string;
 }
 
@@ -30,6 +31,7 @@ export function AvatarMenu({
   onLogoutClick,
   settingsHref = "/pengaturan",
   adminPanelHref = "/kelola-sistem",
+  kelolaContactPersonHref = "/kelola-contact-person",
   className,
 }: AvatarMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
@@ -39,7 +41,12 @@ export function AvatarMenu({
     if (!isOpen) return;
 
     const handleClickOutside = (event: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+      const target = event.target as Node;
+      const triggerBtn = document.getElementById("avatar-menu-button");
+      if (triggerBtn && triggerBtn.contains(target)) {
+        return;
+      }
+      if (menuRef.current && !menuRef.current.contains(target)) {
         onClose();
       }
     };
@@ -142,38 +149,69 @@ export function AvatarMenu({
               d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"
             />
           </svg>
-          <span className="font-sans font-medium">Pengaturan Akun</span>
+          <span className="font-sans font-medium">Pengaturan</span>
         </Link>
 
         {isAdmin && (
-          <Link
-            href={adminPanelHref}
-            role="menuitem"
-            onClick={onClose}
-            className="flex items-center justify-between px-3 py-2.5 rounded-lg text-sm text-text-primary hover:bg-[#F8FBF0] hover:text-brown transition-colors group"
-          >
-            <div className="flex items-center gap-3">
-              {/* Shield Icon */}
-              <svg
-                className="w-4 h-4 text-gray-500 group-hover:text-brown transition-colors shrink-0"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth="1.8"
-                  d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"
-                />
-              </svg>
-              <span className="font-sans font-medium">Admin Panel</span>
-            </div>
-            <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-amber-100 text-amber-800 tracking-wider">
-              ADMIN
-            </span>
-          </Link>
+          <>
+            <Link
+              href={adminPanelHref}
+              role="menuitem"
+              onClick={onClose}
+              className="flex items-center justify-between px-3 py-2.5 rounded-lg text-sm text-text-primary hover:bg-[#F8FBF0] hover:text-brown transition-colors group"
+            >
+              <div className="flex items-center gap-3">
+                {/* Shield Icon */}
+                <svg
+                  className="w-4 h-4 text-gray-500 group-hover:text-brown transition-colors shrink-0"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth="1.8"
+                    d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"
+                  />
+                </svg>
+                <span className="font-sans font-medium">Kelola Sistem</span>
+              </div>
+              <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-amber-100 text-amber-800 tracking-wider">
+                ADMIN
+              </span>
+            </Link>
+
+            <Link
+              href={kelolaContactPersonHref}
+              role="menuitem"
+              onClick={onClose}
+              className="flex items-center justify-between px-3 py-2.5 rounded-lg text-sm text-text-primary hover:bg-[#F8FBF0] hover:text-brown transition-colors group"
+            >
+              <div className="flex items-center gap-3">
+                {/* Users Contact Icon */}
+                <svg
+                  className="w-4 h-4 text-gray-500 group-hover:text-brown transition-colors shrink-0"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth="1.8"
+                    d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"
+                  />
+                </svg>
+                <span className="font-sans font-medium">Kelola Contact Person</span>
+              </div>
+              <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-amber-100 text-amber-800 tracking-wider">
+                ADMIN
+              </span>
+            </Link>
+          </>
         )}
       </div>
 

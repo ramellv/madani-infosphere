@@ -75,9 +75,9 @@ export default function DashboardPage() {
                 <h1 className="font-heading font-bold text-2xl sm:text-3xl lg:text-4xl leading-tight drop-shadow-xs">
                   Selamat Datang, {user?.full_name || "Sobat Madani"}!
                 </h1>
-                <p className="font-sans text-sm sm:text-base text-white/95 mt-2 leading-relaxed max-w-lg drop-shadow-xs">
+                <p className="font-sans text-sm sm:text-base text-white/95 mt-2 leading-relaxed max-w-xl lg:max-w-2xl text-pretty drop-shadow-xs">
                   Dapatkan beragam pengetahuan dan informasi terpadu terkait kerja-kerja MADANI
-                  berkelanjutan yang dapat mendukung kinerja Anda.
+                  berkelanjutan yang dapat mendukung kinerja&nbsp;Anda.
                 </p>
               </div>
             </div>

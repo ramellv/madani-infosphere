@@ -20,7 +20,7 @@ const openSans = Open_Sans({
 export const metadata: Metadata = {
   title: "Madani Infosphere",
   description:
-    "Enterprise Content Management & Knowledge Management System — Yayasan Madani Berkelanjutan",
+    "Enterprise Content Management & Knowledge Management System - Yayasan Madani Berkelanjutan",
 };
 
 export default function RootLayout({

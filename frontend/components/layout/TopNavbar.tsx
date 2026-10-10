@@ -56,7 +56,7 @@ export function TopNavbar({
         className
       )}
     >
-      <PageContainer maxWidth="7xl">
+      <PageContainer maxWidth="full">
         <div className="flex h-16 items-center justify-between gap-4">
           {/* Left: Brand Identity */}
           <div className="flex items-center gap-3 shrink-0">

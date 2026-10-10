@@ -7,17 +7,32 @@ import { BrandLogo } from "@/components/ui/BrandLogo";
 
 export interface ProtectedRouteProps {
   children: React.ReactNode;
+  allowedRoles?: string[];
 }
 
-export function ProtectedRoute({ children }: ProtectedRouteProps) {
-  const { isAuthenticated, isLoading } = useAuth();
+export function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) {
+  const { user, isAuthenticated, isLoading } = useAuth();
   const router = useRouter();
 
+  const isRoleAllowed =
+    !allowedRoles ||
+    allowedRoles.length === 0 ||
+    Boolean(
+      user &&
+        allowedRoles.some(
+          (role) => role.toUpperCase() === user.role?.role_name?.toUpperCase()
+        )
+    );
+
   useEffect(() => {
-    if (!isLoading && !isAuthenticated) {
-      router.replace("/login");
+    if (!isLoading) {
+      if (!isAuthenticated) {
+        router.replace("/login");
+      } else if (!isRoleAllowed) {
+        router.replace("/403");
+      }
     }
-  }, [isLoading, isAuthenticated, router]);
+  }, [isLoading, isAuthenticated, isRoleAllowed, router]);
 
   if (isLoading) {
     return (
@@ -57,7 +72,7 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
     );
   }
 
-  if (!isAuthenticated) {
+  if (!isAuthenticated || !isRoleAllowed) {
     return null; // Will redirect via useEffect
   }
 
