@@ -4,6 +4,17 @@ import type {
   ApiSuccessResponse,
   ApiErrorPayload,
   ApiErrorDetail,
+  Section,
+  Category,
+  Tag,
+  DocumentItem,
+  DocumentListResponse,
+  DocumentFilterParams,
+  DocumentUploadResponse,
+  DocumentUpdatePayload,
+  DocumentUpdateResponse,
+  DocumentDeleteResponse,
+  DocumentModule,
 } from "@/types";
 
 export class ApiClientError extends Error {
@@ -56,8 +67,10 @@ export async function apiRequest<T>(
     ? endpoint
     : `${API_BASE_URL}${endpoint.startsWith("/") ? "" : "/"}${endpoint}`;
 
+  const isFormData = typeof FormData !== "undefined" && options.body instanceof FormData;
+
   const headers: Record<string, string> = {
-    "Content-Type": "application/json",
+    ...(isFormData ? {} : { "Content-Type": "application/json" }),
     ...(options.headers as Record<string, string>),
   };
 
@@ -223,5 +236,166 @@ export const authApi = {
       method: "GET",
     });
     return data.user;
+  },
+};
+
+/**
+ * Sections API methods
+ */
+export const sectionApi = {
+  /**
+   * GET /api/sections
+   */
+  async getSections(moduleName?: DocumentModule): Promise<Section[]> {
+    const endpoint = moduleName
+      ? `/api/sections?module=${encodeURIComponent(moduleName)}`
+      : "/api/sections";
+    return apiRequest<Section[]>(endpoint, { method: "GET" });
+  },
+};
+
+/**
+ * Categories API methods
+ */
+export const categoryApi = {
+  /**
+   * GET /api/categories
+   */
+  async getCategories(): Promise<Category[]> {
+    return apiRequest<Category[]>("/api/categories", { method: "GET" });
+  },
+};
+
+/**
+ * Tags API methods
+ */
+export const tagApi = {
+  /**
+   * GET /api/tags
+   */
+  async getTags(): Promise<Tag[]> {
+    return apiRequest<Tag[]>("/api/tags", { method: "GET" });
+  },
+};
+
+/**
+ * Documents API methods (Module 2)
+ */
+export const documentApi = {
+  /**
+   * GET /api/documents
+   */
+  async getDocuments(params: DocumentFilterParams = {}): Promise<DocumentListResponse> {
+    const query = new URLSearchParams();
+    if (params.module) query.set("module", params.module);
+    if (params.section_id !== undefined && params.section_id !== null) {
+      query.set("section_id", String(params.section_id));
+    }
+    if (params.category_id !== undefined && params.category_id !== null) {
+      query.set("category_id", String(params.category_id));
+    }
+    if (params.year !== undefined && params.year !== null) {
+      query.set("year", String(params.year));
+    }
+    if (params.search && params.search.trim() !== "") {
+      query.set("search", params.search.trim());
+    }
+    if (params.page !== undefined && params.page !== null) {
+      query.set("page", String(params.page));
+    }
+    if (params.limit !== undefined && params.limit !== null) {
+      query.set("limit", String(params.limit));
+    }
+
+    const qs = query.toString();
+    const endpoint = `/api/documents${qs ? `?${qs}` : ""}`;
+    return apiRequest<DocumentListResponse>(endpoint, { method: "GET" });
+  },
+
+  /**
+   * GET /api/documents/:id
+   */
+  async getDocumentById(id: number): Promise<DocumentItem> {
+    return apiRequest<DocumentItem>(`/api/documents/${id}`, { method: "GET" });
+  },
+
+  /**
+   * POST /api/documents (multipart/form-data)
+   */
+  async uploadDocument(formData: FormData): Promise<DocumentUploadResponse> {
+    return apiRequest<DocumentUploadResponse>("/api/documents", {
+      method: "POST",
+      body: formData,
+    });
+  },
+
+  /**
+   * PATCH /api/documents/:id (metadata update)
+   */
+  async updateDocument(
+    id: number,
+    payload: DocumentUpdatePayload
+  ): Promise<DocumentUpdateResponse> {
+    return apiRequest<DocumentUpdateResponse>(`/api/documents/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  /**
+   * DELETE /api/documents/:id (Admin only)
+   */
+  async deleteDocument(id: number): Promise<DocumentDeleteResponse> {
+    return apiRequest<DocumentDeleteResponse>(`/api/documents/${id}`, {
+      method: "DELETE",
+    });
+  },
+
+  /**
+   * Safe document file download helper
+   */
+  async downloadDocument(id: number, fallbackFileName?: string): Promise<void> {
+    const url = `${API_BASE_URL}/api/documents/${id}/download`;
+    const token = getInMemoryAccessToken();
+    const headers: Record<string, string> = {};
+    if (token) {
+      headers["Authorization"] = `Bearer ${token}`;
+    }
+
+    const response = await fetch(url, {
+      method: "GET",
+      headers,
+      credentials: "include",
+    });
+
+    if (!response.ok) {
+      throw new ApiClientError(
+        response.status,
+        "DOWNLOAD_FAILED",
+        "Gagal mengunduh berkas fisik dokumen."
+      );
+    }
+
+    const blob = await response.blob();
+    const disposition = response.headers.get("content-disposition");
+    let fileName = fallbackFileName || `document-${id}`;
+    if (disposition) {
+      const matchUtf8 = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+      const matchNormal = disposition.match(/filename="?([^";]+)"?/i);
+      if (matchUtf8 && matchUtf8[1]) {
+        fileName = decodeURIComponent(matchUtf8[1]);
+      } else if (matchNormal && matchNormal[1]) {
+        fileName = matchNormal[1];
+      }
+    }
+
+    const blobUrl = window.URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = blobUrl;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.URL.revokeObjectURL(blobUrl);
   },
 };

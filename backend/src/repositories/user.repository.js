@@ -75,7 +75,8 @@ async function findById(userId) {
       u.email,
       u.is_active,
       r.role_name,
-      d.division_name
+      d.division_name,
+      d.section_id
     FROM users u
     JOIN roles r ON u.role_id = r.role_id
     JOIN divisions d ON u.division_id = d.division_id

@@ -1,0 +1,118 @@
+export type DocumentModule = "program" | "knowledge_center" | "sop";
+
+export type DocumentIndexStatus = "pending" | "indexed" | "failed" | "no_text";
+
+export interface Section {
+  section_id: number;
+  section_name: string;
+  description: string | null;
+  module: DocumentModule;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface Category {
+  category_id: number;
+  category_name: string;
+  description: string | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface Tag {
+  tag_id: number;
+  tag_name: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface DocumentUploader {
+  user_id: number;
+  full_name: string;
+  division_name: string;
+}
+
+export interface DocumentTag {
+  tag_id: number;
+  tag_name: string;
+}
+
+export interface DocumentSectionRef {
+  section_id: number;
+  section_name: string;
+}
+
+export interface DocumentCategoryRef {
+  category_id: number;
+  category_name: string;
+}
+
+export interface DocumentItem {
+  document_id: number;
+  title: string;
+  description: string | null;
+  file_name: string;
+  file_type: string;
+  file_size: number;
+  year: number;
+  references_link: string | null;
+  index_status: DocumentIndexStatus;
+  module: DocumentModule;
+  created_at: string;
+  updated_at: string;
+  section: DocumentSectionRef;
+  category: DocumentCategoryRef;
+  uploader: DocumentUploader;
+  tags: DocumentTag[];
+}
+
+export interface DocumentPagination {
+  page: number;
+  limit: number;
+  total_items: number;
+  total_pages: number;
+}
+
+export interface DocumentListResponse {
+  items: DocumentItem[];
+  pagination: DocumentPagination;
+}
+
+export interface DocumentFilterParams {
+  module?: DocumentModule;
+  section_id?: number;
+  category_id?: number;
+  year?: number;
+  search?: string;
+  page?: number;
+  limit?: number;
+}
+
+export interface DocumentUploadResponse {
+  document_id: number;
+  title: string;
+  file_name: string;
+  file_size: number;
+  index_status: DocumentIndexStatus;
+  created_at: string;
+}
+
+export interface DocumentUpdatePayload {
+  title?: string;
+  description?: string | null;
+  category_id?: number;
+  year?: number;
+  references_link?: string | null;
+  tag_ids?: number[];
+}
+
+export interface DocumentUpdateResponse {
+  document_id: number;
+  updated: boolean;
+  message: string;
+}
+
+export interface DocumentDeleteResponse {
+  document_id: number;
+  message: string;
+}

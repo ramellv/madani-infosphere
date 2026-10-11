@@ -1,0 +1,387 @@
+'use strict';
+
+/**
+ * repositories/document.repository.js
+ * Parameterized database queries for documents and document_tags tables.
+ */
+
+const pool = require('../db/pool');
+
+/**
+ * Maps raw joined document row and tags array to clean document object.
+ *
+ * @param {object} row
+ * @param {Array<object>} tags
+ * @returns {object}
+ */
+function toDocumentObject(row, tags = []) {
+  if (!row) return null;
+
+  return {
+    document_id: row.document_id,
+    title: row.title,
+    description: row.description,
+    file_name: row.file_name,
+    file_type: row.file_type,
+    file_size: row.file_size,
+    year: row.year,
+    references_link: row.references_link,
+    index_status: row.index_status,
+    module: row.module,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+    section: {
+      section_id: row.section_id,
+      section_name: row.section_name,
+    },
+    category: {
+      category_id: row.category_id,
+      category_name: row.category_name,
+    },
+    uploader: {
+      user_id: row.user_id,
+      full_name: row.uploader_name,
+      division_name: row.division_name,
+    },
+    tags: tags.map((t) => ({
+      tag_id: t.tag_id,
+      tag_name: t.tag_name,
+    })),
+  };
+}
+
+/**
+ * Finds documents with filtering and pagination.
+ *
+ * @param {object} filter
+ * @param {string} [filter.module='program']
+ * @param {number} [filter.sectionId]
+ * @param {number} [filter.categoryId]
+ * @param {number} [filter.year]
+ * @param {string} [filter.search]
+ * @param {number} [filter.page=1]
+ * @param {number} [filter.limit=10]
+ * @returns {Promise<{ items: Array<object>, totalItems: number }>}
+ */
+async function findAll({
+  module: moduleName = 'program',
+  sectionId,
+  categoryId,
+  year,
+  search,
+  page = 1,
+  limit = 10,
+}) {
+  const conditions = ['d.module = ?'];
+  const params = [moduleName];
+
+  if (sectionId !== undefined && sectionId !== null) {
+    conditions.push('d.section_id = ?');
+    params.push(sectionId);
+  }
+
+  if (categoryId !== undefined && categoryId !== null) {
+    conditions.push('d.category_id = ?');
+    params.push(categoryId);
+  }
+
+  if (year !== undefined && year !== null) {
+    conditions.push('d.year = ?');
+    params.push(year);
+  }
+
+  if (search && search.trim() !== '') {
+    conditions.push('d.title LIKE ?');
+    params.push(`%${search.trim()}%`);
+  }
+
+  const whereClause = conditions.join(' AND ');
+
+  // 1. Count query
+  const countQuery = `
+    SELECT COUNT(*) AS total
+    FROM documents d
+    WHERE ${whereClause}
+  `;
+  const [countResult] = await pool.query(countQuery, params);
+  const totalItems = Number(countResult[0]?.total || 0);
+
+  if (totalItems === 0) {
+    return { items: [], totalItems: 0 };
+  }
+
+  // 2. Data query
+  const offset = (page - 1) * limit;
+  const dataQuery = `
+    SELECT
+      d.document_id,
+      d.user_id,
+      d.section_id,
+      d.category_id,
+      d.title,
+      d.description,
+      d.file_path,
+      d.file_name,
+      d.file_type,
+      d.file_size,
+      d.index_status,
+      d.module,
+      d.year,
+      d.references_link,
+      d.created_at,
+      d.updated_at,
+      s.section_name,
+      c.category_name,
+      u.full_name AS uploader_name,
+      dv.division_name
+    FROM documents d
+    JOIN sections s ON d.section_id = s.section_id
+    JOIN categories c ON d.category_id = c.category_id
+    JOIN users u ON d.user_id = u.user_id
+    JOIN divisions dv ON u.division_id = dv.division_id
+    WHERE ${whereClause}
+    ORDER BY d.created_at DESC, d.document_id DESC
+    LIMIT ? OFFSET ?
+  `;
+
+  const queryParams = [...params, Number(limit), Number(offset)];
+  const [rows] = await pool.query(dataQuery, queryParams);
+
+  if (rows.length === 0) {
+    return { items: [], totalItems };
+  }
+
+  // 3. Batch load tags for the fetched documents
+  const docIds = rows.map((r) => r.document_id);
+  const placeholders = docIds.map(() => '?').join(', ');
+  const tagsQuery = `
+    SELECT
+      dt.document_id,
+      t.tag_id,
+      t.tag_name
+    FROM document_tags dt
+    JOIN tags t ON dt.tag_id = t.tag_id
+    WHERE dt.document_id IN (${placeholders})
+    ORDER BY t.tag_name ASC
+  `;
+  const [tagRows] = await pool.query(tagsQuery, docIds);
+
+  const tagsByDocId = new Map();
+  for (const tagRow of tagRows) {
+    if (!tagsByDocId.has(tagRow.document_id)) {
+      tagsByDocId.set(tagRow.document_id, []);
+    }
+    tagsByDocId.get(tagRow.document_id).push(tagRow);
+  }
+
+  const items = rows.map((row) =>
+    toDocumentObject(row, tagsByDocId.get(row.document_id) || [])
+  );
+
+  return { items, totalItems };
+}
+
+/**
+ * Finds a single document by ID including metadata, uploader, and tags.
+ *
+ * @param {number} documentId
+ * @returns {Promise<object|null>}
+ */
+async function findById(documentId) {
+  const query = `
+    SELECT
+      d.document_id,
+      d.user_id,
+      d.section_id,
+      d.category_id,
+      d.title,
+      d.description,
+      d.file_path,
+      d.file_name,
+      d.file_type,
+      d.file_size,
+      d.index_status,
+      d.module,
+      d.year,
+      d.references_link,
+      d.created_at,
+      d.updated_at,
+      s.section_name,
+      c.category_name,
+      u.full_name AS uploader_name,
+      dv.division_name
+    FROM documents d
+    JOIN sections s ON d.section_id = s.section_id
+    JOIN categories c ON d.category_id = c.category_id
+    JOIN users u ON d.user_id = u.user_id
+    JOIN divisions dv ON u.division_id = dv.division_id
+    WHERE d.document_id = ?
+    LIMIT 1
+  `;
+  const [rows] = await pool.query(query, [documentId]);
+  if (rows.length === 0) {
+    return null;
+  }
+
+  const row = rows[0];
+
+  // Fetch tags
+  const tagsQuery = `
+    SELECT
+      t.tag_id,
+      t.tag_name
+    FROM document_tags dt
+    JOIN tags t ON dt.tag_id = t.tag_id
+    WHERE dt.document_id = ?
+    ORDER BY t.tag_name ASC
+  `;
+  const [tagRows] = await pool.query(tagsQuery, [documentId]);
+
+  return {
+    ...toDocumentObject(row, tagRows),
+    file_path: row.file_path, // Included for server-side download/unlink operations
+  };
+}
+
+/**
+ * Creates a new document record.
+ * Supports running within an existing database transaction connection.
+ *
+ * @param {object} doc
+ * @param {import('mysql2/promise').Connection} [connection]
+ * @returns {Promise<number>} Inserted document_id
+ */
+async function create(doc, connection) {
+  const db = connection || pool;
+  const query = `
+    INSERT INTO documents (
+      user_id,
+      section_id,
+      category_id,
+      title,
+      description,
+      file_path,
+      file_name,
+      file_type,
+      file_size,
+      index_status,
+      module,
+      year,
+      references_link
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `;
+  const params = [
+    doc.userId,
+    doc.sectionId,
+    doc.categoryId,
+    doc.title,
+    doc.description || null,
+    doc.filePath,
+    doc.fileName,
+    doc.fileType,
+    doc.fileSize,
+    doc.indexStatus,
+    doc.module,
+    doc.year,
+    doc.referencesLink || null,
+  ];
+
+  const [result] = await db.query(query, params);
+  return result.insertId;
+}
+
+/**
+ * Updates document metadata.
+ * Supports running within an existing database transaction connection.
+ *
+ * @param {number} documentId
+ * @param {object} updateData
+ * @param {import('mysql2/promise').Connection} [connection]
+ * @returns {Promise<boolean>}
+ */
+async function update(documentId, updateData, connection) {
+  const db = connection || pool;
+  const fields = [];
+  const params = [];
+
+  if (updateData.title !== undefined) {
+    fields.push('title = ?');
+    params.push(updateData.title);
+  }
+  if (updateData.description !== undefined) {
+    fields.push('description = ?');
+    params.push(updateData.description);
+  }
+  if (updateData.categoryId !== undefined) {
+    fields.push('category_id = ?');
+    params.push(updateData.categoryId);
+  }
+  if (updateData.year !== undefined) {
+    fields.push('year = ?');
+    params.push(updateData.year);
+  }
+  if (updateData.referencesLink !== undefined) {
+    fields.push('references_link = ?');
+    params.push(updateData.referencesLink);
+  }
+
+  if (fields.length === 0) {
+    return false;
+  }
+
+  params.push(documentId);
+  const query = `
+    UPDATE documents
+    SET ${fields.join(', ')}
+    WHERE document_id = ?
+  `;
+
+  const [result] = await db.query(query, params);
+  return result.affectedRows > 0;
+}
+
+/**
+ * Deletes document record.
+ *
+ * @param {number} documentId
+ * @param {import('mysql2/promise').Connection} [connection]
+ * @returns {Promise<boolean>}
+ */
+async function deleteById(documentId, connection) {
+  const db = connection || pool;
+  const query = 'DELETE FROM documents WHERE document_id = ?';
+  const [result] = await db.query(query, [documentId]);
+  return result.affectedRows > 0;
+}
+
+/**
+ * Adds multiple tags to a document in junction table document_tags.
+ *
+ * @param {number} documentId
+ * @param {Array<number>} tagIds
+ * @param {import('mysql2/promise').Connection} [connection]
+ * @returns {Promise<void>}
+ */
+async function setTags(documentId, tagIds, connection) {
+  const db = connection || pool;
+
+  // Always clear existing tags for the document first
+  await db.query('DELETE FROM document_tags WHERE document_id = ?', [documentId]);
+
+  if (!tagIds || tagIds.length === 0) {
+    return;
+  }
+
+  const values = tagIds.map((tagId) => [documentId, tagId]);
+  const query = 'INSERT INTO document_tags (document_id, tag_id) VALUES ?';
+  await db.query(query, [values]);
+}
+
+module.exports = {
+  findAll,
+  findById,
+  create,
+  update,
+  deleteById,
+  setTags,
+};

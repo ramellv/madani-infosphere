@@ -8,7 +8,7 @@ import {
   PageContainer,
   Footer,
 } from "@/components/layout";
-import { Card, EmptyState, Badge } from "@/components/ui";
+import { Card, EmptyState } from "@/components/ui";
 
 export default function SopPage() {
   const { user, logout } = useAuth();
@@ -35,9 +35,6 @@ export default function SopPage() {
           <PageContainer className="flex flex-col gap-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-border-default/60">
               <div>
-                <div className="flex items-center gap-2 mb-1">
-                  <Badge variant="primary">MODUL DOKUMEN</Badge>
-                </div>
                 <h1 className="font-heading font-bold text-2xl sm:text-3xl text-brown tracking-tight">
                   SOP &amp; Guidelines
                 </h1>

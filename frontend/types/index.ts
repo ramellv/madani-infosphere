@@ -8,6 +8,8 @@ export type { EmptyStateProps } from "@/components/ui/EmptyState";
 export type { ModalProps } from "@/components/ui/Modal";
 export type { ConfirmDialogProps } from "@/components/ui/ConfirmDialog";
 export type { BrandLogoProps } from "@/components/ui/BrandLogo";
+export type { SelectProps, SelectOption } from "@/components/ui/Select";
+export type { PaginationProps } from "@/components/ui/Pagination";
 
 export type { PageContainerProps } from "@/components/layout/PageContainer";
 export type { TopNavbarProps, NavItem } from "@/components/layout/TopNavbar";
@@ -16,3 +18,4 @@ export type { FooterProps } from "@/components/layout/Footer";
 export type { ProtectedRouteProps } from "@/components/layout/ProtectedRoute";
 
 export * from "./auth";
+export * from "./document";

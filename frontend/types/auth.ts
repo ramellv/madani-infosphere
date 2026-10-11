@@ -6,6 +6,7 @@ export interface AuthUserRole {
 export interface AuthUserDivision {
   division_id: number;
   division_name: string;
+  section_id?: number | null;
 }
 
 export interface AuthUser {

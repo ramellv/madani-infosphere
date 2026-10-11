@@ -8,3 +8,5 @@ export * from "./EmptyState";
 export * from "./Modal";
 export * from "./ConfirmDialog";
 export * from "./BrandLogo";
+export * from "./Select";
+export * from "./Pagination";

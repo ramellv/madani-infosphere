@@ -11,6 +11,10 @@ const cors = require('cors');
 const env = require('./config/env');
 const healthRoutes = require('./routes/health.routes');
 const authRoutes = require('./routes/auth.routes');
+const sectionRoutes = require('./routes/section.routes');
+const categoryRoutes = require('./routes/category.routes');
+const tagRoutes = require('./routes/tag.routes');
+const documentRoutes = require('./routes/document.routes');
 const cookieParser = require('./middleware/cookieParser');
 const notFound = require('./middleware/notFound');
 const { errorHandler } = require('./middleware/errorHandler');
@@ -30,6 +34,10 @@ app.use(cookieParser);
 // Mount routes
 app.use('/api', healthRoutes);
 app.use('/api/auth', authRoutes);
+app.use('/api/sections', sectionRoutes);
+app.use('/api/categories', categoryRoutes);
+app.use('/api/tags', tagRoutes);
+app.use('/api/documents', documentRoutes);
 
 // 404 handler for unknown routes (AC-0.4)
 app.use(notFound);
