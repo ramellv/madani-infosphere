@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo, Suspense } from "react";
+import React, { useState, useEffect, useMemo, useCallback, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import {
@@ -178,16 +178,20 @@ function ProgramContent() {
   const { user, logout } = useAuth();
 
   // Role and authorization details
+  const isAdmin = user?.role?.role_id === 1;
   const isStaff = user?.role?.role_id === 2;
 
-  const isUserDivision = (sec: Section | null) => {
-    if (!sec || !user?.division) return false;
-    if (user.division.section_id !== undefined && user.division.section_id !== null) {
-      return user.division.section_id === sec.section_id;
-    }
-    const divName = user.division.division_name?.toLowerCase() || "";
-    return divName.includes(sec.section_name.toLowerCase());
-  };
+  const isUserDivision = useCallback(
+    (sec: Section | null) => {
+      if (!sec || !user?.division) return false;
+      if (user.division.section_id !== undefined && user.division.section_id !== null) {
+        return user.division.section_id === sec.section_id;
+      }
+      const divName = user.division.division_name?.toLowerCase() || "";
+      return divName.includes(sec.section_name.toLowerCase());
+    },
+    [user]
+  );
 
   // Master data state
   const [sections, setSections] = useState<Section[]>([]);
@@ -218,6 +222,24 @@ function ProgramContent() {
   const [docsError, setDocsError] = useState<string | null>(null);
   const [retryCount, setRetryCount] = useState<number>(0);
 
+  // Document actions state
+  const [downloadingDocId, setDownloadingDocId] = useState<number | null>(null);
+  const [actionSuccess, setActionSuccess] = useState<string | null>(() => {
+    if (searchParams.get("uploaded") === "true") return "Dokumen baru berhasil diunggah.";
+    if (searchParams.get("deleted") === "true") return "Dokumen berhasil dihapus.";
+    return null;
+  });
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  // Auto-dismiss action success alert after 5 seconds
+  useEffect(() => {
+    if (!actionSuccess) return;
+    const timer = setTimeout(() => {
+      setActionSuccess(null);
+    }, 5000);
+    return () => clearTimeout(timer);
+  }, [actionSuccess]);
+
   // 1. Debounce search input (350ms)
   useEffect(() => {
     const handler = setTimeout(() => {
@@ -228,7 +250,7 @@ function ProgramContent() {
     return () => clearTimeout(handler);
   }, [searchInput]);
 
-  // 2. Fetch Master Sections and Categories on mount
+  // 2. Fetch Master Sections, Categories, and Tags on mount
   useEffect(() => {
     let isMounted = true;
 
@@ -404,6 +426,51 @@ function ProgramContent() {
     setCurrentPage(1);
   };
 
+  // Permissions logic
+  const canUpload = useMemo(() => {
+    if (!activeSection || !user) return false;
+    if (isAdmin) return true;
+    if (isStaff) return isUserDivision(activeSection);
+    return false;
+  }, [activeSection, user, isAdmin, isStaff, isUserDivision]);
+
+  const canEditDocument = (doc: DocumentItem): boolean => {
+    if (!user) return false;
+    if (isAdmin) return true;
+    if (isStaff) {
+      const isUploader = user.user_id === doc.uploader.user_id;
+      const isAuthorizedSection =
+        user.division?.section_id !== undefined && user.division?.section_id !== null
+          ? user.division.section_id === doc.section.section_id
+          : (user.division?.division_name?.toLowerCase() || "").includes(
+              doc.section.section_name.toLowerCase()
+            );
+      return Boolean(isUploader && isAuthorizedSection);
+    }
+    return false;
+  };
+
+  const handleDownload = async (
+    e: React.MouseEvent,
+    doc: DocumentItem
+  ) => {
+    e.stopPropagation();
+    if (downloadingDocId !== null) return;
+    try {
+      setDownloadingDocId(doc.document_id);
+      setActionError(null);
+      await documentApi.downloadDocument(doc.document_id, doc.file_name);
+    } catch (err) {
+      const msg =
+        err instanceof ApiClientError
+          ? err.message
+          : "Gagal mengunduh berkas fisik dokumen.";
+      setActionError(msg);
+    } finally {
+      setDownloadingDocId(null);
+    }
+  };
+
   return (
     <ProtectedRoute>
       <div className="min-h-screen flex flex-col bg-canvas text-text-primary">
@@ -461,27 +528,40 @@ function ProgramContent() {
                     </p>
                   </div>
 
-                  {/* Return to Overview Button */}
-                  <div className="flex items-center gap-2 shrink-0">
+                  {/* Actions: Unggah Dokumen (if permitted) & Return to Overview */}
+                  <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
+                    {canUpload && (
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        onClick={() =>
+                          router.push(`/program/unggah?section=${activeSection.section_id}`)
+                        }
+                        leftIcon={
+                          <svg
+                            className="w-4 h-4"
+                            fill="none"
+                            stroke="currentColor"
+                            viewBox="0 0 24 24"
+                            aria-hidden="true"
+                          >
+                            <path
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              strokeWidth="2"
+                              d="M12 4v16m8-8H4"
+                            />
+                          </svg>
+                        }
+                      >
+                        Unggah Dokumen
+                      </Button>
+                    )}
+
                     <Button
                       variant="outline"
                       size="sm"
                       onClick={() => handleSelectSection(null)}
-                      leftIcon={
-                        <svg
-                          className="w-4 h-4"
-                          fill="none"
-                          stroke="currentColor"
-                          viewBox="0 0 24 24"
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth="2"
-                            d="M10 19l-7-7m0 0l7-7m-7 7h18"
-                          />
-                        </svg>
-                      }
                     >
                       Semua Program
                     </Button>
@@ -663,6 +743,27 @@ function ProgramContent() {
             {/* View Mode 2: Detail Catalog View */}
             {activeSection && (
               <div className="flex flex-col gap-6">
+                {/* Action Feedback Alerts */}
+                {actionSuccess && (
+                  <InlineAlert
+                    variant="success"
+                    title="Berhasil"
+                    onClose={() => setActionSuccess(null)}
+                  >
+                    {actionSuccess}
+                  </InlineAlert>
+                )}
+
+                {actionError && (
+                  <InlineAlert
+                    variant="error"
+                    title="Terjadi Kesalahan"
+                    onClose={() => setActionError(null)}
+                  >
+                    {actionError}
+                  </InlineAlert>
+                )}
+
                 {/* Search & Filter Bar Container */}
                 <div className="bg-white rounded-xl p-4 sm:p-5 border border-border-default/80 shadow-xs flex flex-col md:flex-row items-stretch md:items-center gap-3 sm:gap-4">
                   {/* Title Search Input */}
@@ -838,6 +939,35 @@ function ProgramContent() {
                       <EmptyState
                         title={`Belum Ada Dokumen di ${activeSection.section_name}`}
                         description={`Saat ini belum ada berkas dokumen yang tercatat pada program ${activeSection.section_name}.`}
+                        action={
+                          canUpload ? (
+                            <Button
+                              variant="primary"
+                              size="sm"
+                              onClick={() =>
+                                router.push(`/program/unggah?section=${activeSection.section_id}`)
+                              }
+                              leftIcon={
+                                <svg
+                                  className="w-4 h-4"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  viewBox="0 0 24 24"
+                                  aria-hidden="true"
+                                >
+                                  <path
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    strokeWidth="2"
+                                    d="M12 4v16m8-8H4"
+                                  />
+                                </svg>
+                              }
+                            >
+                              Unggah Dokumen Pertama
+                            </Button>
+                          ) : undefined
+                        }
                       />
                     )}
                   </Card>
@@ -851,13 +981,23 @@ function ProgramContent() {
                       return (
                         <div
                           key={doc.document_id}
-                          className="bg-white rounded-2xl p-6 border border-border-default/80 shadow-xs hover:shadow-md hover:border-primary/40 transition-all duration-200 flex flex-col justify-between"
+                          onClick={() => router.push(`/program/dokumen/${doc.document_id}`)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              router.push(`/program/dokumen/${doc.document_id}`);
+                            }
+                          }}
+                          tabIndex={0}
+                          role="button"
+                          aria-label={`Buka detail dokumen ${doc.title}`}
+                          className="group relative bg-white rounded-2xl p-6 border border-border-default/80 shadow-xs hover:shadow-md hover:border-primary/50 transition-all duration-200 cursor-pointer flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary text-left"
                         >
                           {/* Card Top: Title, Description, and Badges */}
                           <div>
                             <h3
                               title={doc.title}
-                              className="font-heading font-bold text-base sm:text-lg text-text-primary leading-snug line-clamp-2 hover:text-brown transition-colors cursor-pointer"
+                              className="font-heading font-bold text-base sm:text-lg text-text-primary leading-snug line-clamp-2 group-hover:text-brown transition-colors"
                             >
                               {doc.title}
                             </h3>
@@ -882,7 +1022,7 @@ function ProgramContent() {
                                   size="sm"
                                   className="lowercase"
                                 >
-                                  {tag.tag_name}
+                                  #{tag.tag_name}
                                 </Badge>
                               ))}
 
@@ -891,11 +1031,22 @@ function ProgramContent() {
                                   +{doc.tags.length - 2}
                                 </span>
                               )}
+
+                              {doc.similarity_score !== undefined && (
+                                <Badge
+                                  variant="primary"
+                                  size="sm"
+                                  className="bg-primary/10 text-primary border-primary/20 text-[10px]"
+                                  title={`Skor relevansi: ${doc.similarity_score} (tipe: ${doc.match_type || "hybrid"})`}
+                                >
+                                  {Math.round(doc.similarity_score * 100)}% relevan
+                                </Badge>
+                              )}
                             </div>
                           </div>
 
-                          {/* Card Bottom: Divider and Uploader Metadata */}
-                          <div className="pt-4 border-t border-border-default/60 mt-5 flex items-center justify-between text-xs text-text-muted">
+                          {/* Card Bottom: Divider, Uploader Metadata & Actions */}
+                          <div className="pt-4 border-t border-border-default/60 mt-5 flex items-center justify-between text-xs text-text-muted gap-2">
                             <div className="flex items-center gap-2 min-w-0">
                               <div
                                 className="w-7 h-7 rounded-full bg-[#EAF3DC] text-[#366B14] font-bold text-xs flex items-center justify-center shrink-0 border border-primary/20 select-none"
@@ -903,20 +1054,103 @@ function ProgramContent() {
                               >
                                 {uploaderInitial}
                               </div>
-                              <span
-                                title={`${doc.uploader.full_name} (${doc.uploader.division_name})`}
-                                className="font-semibold text-text-primary truncate max-w-[130px] sm:max-w-[150px]"
-                              >
-                                {doc.uploader.full_name}
-                              </span>
+                              <div className="min-w-0">
+                                <span
+                                  title={`${doc.uploader.full_name} (${doc.uploader.division_name})`}
+                                  className="font-semibold text-text-primary truncate block max-w-[110px] sm:max-w-[130px]"
+                                >
+                                  {doc.uploader.full_name}
+                                </span>
+                                <time
+                                  dateTime={doc.created_at}
+                                  className="text-[11px] text-text-muted font-normal block"
+                                >
+                                  {formatIndonesianDate(doc.created_at)}
+                                </time>
+                              </div>
                             </div>
 
-                            <time
-                              dateTime={doc.created_at}
-                              className="shrink-0 text-text-muted font-normal"
-                            >
-                              {formatIndonesianDate(doc.created_at)}
-                            </time>
+                            {/* Document Card Actions: Unduh & Edit */}
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={(e) => handleDownload(e, doc)}
+                                disabled={downloadingDocId === doc.document_id}
+                                className="px-2.5 py-1.5 text-xs font-semibold text-text-secondary hover:text-[#805534] hover:bg-[#FAF4F0] rounded-lg transition-colors inline-flex items-center gap-1.5 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary"
+                                title="Unduh Berkas Dokumen"
+                              >
+                                {downloadingDocId === doc.document_id ? (
+                                  <svg
+                                    className="w-3.5 h-3.5 animate-spin text-[#805534]"
+                                    fill="none"
+                                    viewBox="0 0 24 24"
+                                    aria-hidden="true"
+                                  >
+                                    <circle
+                                      className="opacity-25"
+                                      cx="12"
+                                      cy="12"
+                                      r="10"
+                                      stroke="currentColor"
+                                      strokeWidth="4"
+                                    />
+                                    <path
+                                      className="opacity-75"
+                                      fill="currentColor"
+                                      d="M4 12a8 8 0 018-8v8H4z"
+                                    />
+                                  </svg>
+                                ) : (
+                                  <svg
+                                    className="w-3.5 h-3.5"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    viewBox="0 0 24 24"
+                                    aria-hidden="true"
+                                  >
+                                    <path
+                                      strokeLinecap="round"
+                                      strokeLinejoin="round"
+                                      strokeWidth="2"
+                                      d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"
+                                    />
+                                  </svg>
+                                )}
+                                <span>
+                                  {downloadingDocId === doc.document_id
+                                    ? "Mengunduh..."
+                                    : "Unduh"}
+                                </span>
+                              </button>
+
+                              {canEditDocument(doc) && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    router.push(`/program/dokumen/${doc.document_id}/edit`);
+                                  }}
+                                  className="px-2.5 py-1.5 text-xs font-semibold text-text-secondary hover:text-amber-800 hover:bg-amber-50 rounded-lg transition-colors inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary"
+                                  title="Edit Metadata Dokumen"
+                                >
+                                  <svg
+                                    className="w-3.5 h-3.5"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    viewBox="0 0 24 24"
+                                    aria-hidden="true"
+                                  >
+                                    <path
+                                      strokeLinecap="round"
+                                      strokeLinejoin="round"
+                                      strokeWidth="2"
+                                      d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
+                                    />
+                                  </svg>
+                                  <span>Edit</span>
+                                </button>
+                              )}
+                            </div>
                           </div>
                         </div>
                       );

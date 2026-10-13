@@ -399,3 +399,56 @@ export const documentApi = {
     window.URL.revokeObjectURL(blobUrl);
   },
 };
+
+/**
+ * Search API methods (Module 3B)
+ */
+export const searchApi = {
+  /**
+   * GET /api/documents/search
+   */
+  async searchDocuments(
+    params: DocumentFilterParams & { q?: string } = {}
+  ): Promise<DocumentListResponse> {
+    const query = new URLSearchParams();
+    const q = params.search || params.q;
+    if (q && q.trim() !== "") {
+      query.set("q", q.trim());
+    }
+    if (params.module) query.set("module", params.module);
+    if (params.section_id !== undefined && params.section_id !== null) {
+      query.set("section_id", String(params.section_id));
+    }
+    if (params.category_id !== undefined && params.category_id !== null) {
+      query.set("category_id", String(params.category_id));
+    }
+    if (params.year !== undefined && params.year !== null) {
+      query.set("year", String(params.year));
+    }
+    if (params.page !== undefined && params.page !== null) {
+      query.set("page", String(params.page));
+    }
+    if (params.limit !== undefined && params.limit !== null) {
+      query.set("limit", String(params.limit));
+    }
+
+    const qs = query.toString();
+    const endpoint = `/api/documents/search${qs ? `?${qs}` : ""}`;
+    return apiRequest<DocumentListResponse>(endpoint, { method: "GET" });
+  },
+
+  /**
+   * POST /api/documents/reindex-corpus (Admin only)
+   */
+  async reindexCorpus(moduleName?: DocumentModule): Promise<{
+    success: boolean;
+    total_processed: number;
+    reindexed_documents: number;
+    total_terms_indexed?: number;
+  }> {
+    return apiRequest("/api/documents/reindex-corpus", {
+      method: "POST",
+      body: JSON.stringify({ module: moduleName }),
+    });
+  },
+};

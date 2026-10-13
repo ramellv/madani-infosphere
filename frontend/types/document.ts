@@ -64,6 +64,10 @@ export interface DocumentItem {
   category: DocumentCategoryRef;
   uploader: DocumentUploader;
   tags: DocumentTag[];
+  similarity_score?: number;
+  content_score?: number;
+  metadata_score?: number;
+  match_type?: "content" | "metadata" | "both";
 }
 
 export interface DocumentPagination {

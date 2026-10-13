@@ -119,11 +119,66 @@ async function deleteDocument(req, res, next) {
   }
 }
 
+/**
+ * POST /api/documents/:id/index
+ */
+async function reindexDocument(req, res, next) {
+  try {
+    const documentId = parseInt(req.params.id, 10);
+    const result = await documentService.reindexDocument({
+      documentId,
+      user: req.user,
+    });
+
+    res.status(200).json({
+      data: result,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * GET /api/documents/search
+ */
+async function searchDocuments(req, res, next) {
+  try {
+    const result = await documentService.searchDocuments(req.query);
+
+    res.status(200).json({
+      data: result,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * POST /api/documents/reindex-corpus (Admin only)
+ */
+async function reindexCorpus(req, res, next) {
+  try {
+    const result = await documentService.reindexCorpus({
+      user: req.user,
+      module: req.body?.module,
+    });
+
+    res.status(200).json({
+      data: result,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   getDocuments,
+  searchDocuments,
+  reindexCorpus,
   uploadDocument,
   getDocumentById,
   downloadDocument,
   updateDocument,
   deleteDocument,
+  reindexDocument,
 };

@@ -24,6 +24,7 @@ const categoryRepository = require('../repositories/category.repository');
 const tagRepository = require('../repositories/tag.repository');
 const userRepository = require('../repositories/user.repository');
 const pool = require('../db/pool');
+const searchService = require('./search.service');
 const { AppError } = require('../middleware/errorHandler');
 const { ROLE_ID } = require('../constants/roles');
 
@@ -67,6 +68,22 @@ async function getDocuments(params) {
     ? parseInt(params.year, 10)
     : undefined;
   const search = params.search ? String(params.search).trim() : undefined;
+
+  // If search query is provided, route through hybrid search engine (TF-IDF & Cosine Similarity)
+  if (search) {
+    const searchResult = await searchService.searchDocuments({
+      query: search,
+      module: moduleName,
+      sectionId,
+      categoryId,
+      year,
+      page,
+      limit,
+    });
+    if (searchResult && Array.isArray(searchResult.items)) {
+      return searchResult;
+    }
+  }
 
   const { items, totalItems } = await documentRepository.findAll({
     module: moduleName,
@@ -290,6 +307,13 @@ async function uploadDocument({ user, file, body }) {
       conn.release();
     }
 
+    // Trigger async indexing if file is eligible (pending)
+    if (initialIndexStatus === 'pending') {
+      searchService.indexDocument(documentId).catch((err) => {
+        console.warn(`[SEARCH_SERVICE_TRIGGER] Document ${documentId}:`, err.message);
+      });
+    }
+
     return {
       document_id: documentId,
       title,
@@ -505,6 +529,13 @@ async function updateDocument({ documentId, user, body }) {
     conn.release();
   }
 
+  // If document is indexed or pending, re-sync index with updated metadata
+  if (doc.index_status !== 'no_text') {
+    searchService.indexDocument(documentId).catch((err) => {
+      console.warn(`[SEARCH_SERVICE_TRIGGER] Reindex document ${documentId}:`, err.message);
+    });
+  }
+
   return {
     document_id: documentId,
     updated: true,
@@ -552,17 +583,140 @@ async function deleteDocument({ documentId, user }) {
   const absolutePath = path.resolve(uploadRoot, doc.file_path);
   await safeUnlink(absolutePath);
 
+  // Synchronize index removal with search service
+  searchService.deleteDocumentIndex(documentId).catch((err) => {
+    console.warn(`[SEARCH_SERVICE_TRIGGER] Delete index document ${documentId}:`, err.message);
+  });
+
   return {
     document_id: documentId,
     message: 'Dokumen berhasil dihapus.',
   };
 }
 
+/**
+ * Re-indexes a document on-demand through search service.
+ *
+ * @param {object} params
+ * @param {number} params.documentId
+ * @param {object} params.user Current user
+ * @returns {Promise<object>}
+ */
+async function reindexDocument({ documentId, user }) {
+  const doc = await documentRepository.findById(documentId);
+  if (!doc || doc.module !== 'program') {
+    throw new AppError('NOT_FOUND', 404, 'Dokumen tidak ditemukan.');
+  }
+
+  if (user.role_id === ROLE_ID.STAFF) {
+    if (doc.uploader.user_id !== user.user_id) {
+      throw new AppError('FORBIDDEN', 403, 'Anda hanya dapat mengindeks ulang dokumen milik Anda sendiri.');
+    }
+    const userRecord = await userRepository.findById(user.user_id);
+    if (!userRecord || Number(doc.section.section_id) !== Number(userRecord.section_id)) {
+      throw new AppError(
+        'FORBIDDEN',
+        403,
+        'Anda tidak memiliki kewenangan mengindeks dokumen di luar program divisi Anda.'
+      );
+    }
+  }
+
+  const indexResult = await searchService.indexDocument(documentId);
+  const updatedDoc = await documentRepository.findById(documentId);
+
+  return {
+    document_id: documentId,
+    index_status: updatedDoc ? updatedDoc.index_status : 'unknown',
+    result: indexResult,
+  };
+}
+
+/**
+ * Dedicated hybrid content and metadata search.
+ *
+ * @param {object} params
+ * @returns {Promise<object>}
+ */
+async function searchDocuments(params) {
+  const query = params.q || params.query || params.search;
+  if (!query || String(query).trim() === '') {
+    return {
+      items: [],
+      pagination: {
+        page: 1,
+        limit: 10,
+        total_items: 0,
+        total_pages: 1,
+      },
+    };
+  }
+
+  const moduleName = params.module || undefined;
+  const page = Math.max(1, parseInt(params.page, 10) || 1);
+  const rawLimit = parseInt(params.limit, 10) || 10;
+  const limit = Math.min(Math.max(1, rawLimit), MAX_PAGINATION_LIMIT);
+
+  const sectionId = params.section_id !== undefined && params.section_id !== ''
+    ? parseInt(params.section_id, 10)
+    : undefined;
+  const categoryId = params.category_id !== undefined && params.category_id !== ''
+    ? parseInt(params.category_id, 10)
+    : undefined;
+  const year = params.year !== undefined && params.year !== ''
+    ? parseInt(params.year, 10)
+    : undefined;
+
+  const result = await searchService.searchDocuments({
+    query,
+    module: moduleName,
+    sectionId,
+    categoryId,
+    year,
+    page,
+    limit,
+  });
+
+  if (result && Array.isArray(result.items)) {
+    return result;
+  }
+
+  // Graceful fallback to SQL metadata search if search service is unreachable
+  return getDocuments({
+    module: moduleName,
+    section_id: sectionId,
+    category_id: categoryId,
+    year,
+    search: query,
+    page,
+    limit,
+  });
+}
+
+/**
+ * Triggers a controlled, full-corpus reindex (Decision 2). Admin only.
+ *
+ * @param {object} params
+ * @param {object} params.user Current user
+ * @param {string} [params.module] Target module
+ * @returns {Promise<object>}
+ */
+async function reindexCorpus({ user, module: moduleName }) {
+  if (user.role_id !== ROLE_ID.ADMIN) {
+    throw new AppError('FORBIDDEN', 403, 'Hanya Admin yang berwenang melakukan re-index massal korpus.');
+  }
+
+  return searchService.reindexCorpus({ module: moduleName });
+}
+
 module.exports = {
   getDocuments,
+  searchDocuments,
+  reindexCorpus,
   uploadDocument,
   getDocumentById,
   getDocumentForDownload,
   updateDocument,
   deleteDocument,
+  reindexDocument,
 };

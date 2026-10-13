@@ -24,6 +24,12 @@ const router = Router();
 // GET /api/documents — Catalog list with filters and pagination
 router.get('/', authenticate, documentController.getDocuments);
 
+// GET /api/documents/search — Dedicated hybrid search endpoint (TF-IDF & Cosine Similarity)
+router.get('/search', authenticate, documentController.searchDocuments);
+
+// POST /api/documents/reindex-corpus — Controlled full-corpus reindex (Admin only)
+router.post('/reindex-corpus', authenticate, requireRole(ROLE_ID.ADMIN), documentController.reindexCorpus);
+
 // POST /api/documents — Upload new document with Multer file validation
 router.post('/', authenticate, uploadMiddleware, documentController.uploadDocument);
 
@@ -38,5 +44,8 @@ router.patch('/:id', authenticate, documentController.updateDocument);
 
 // DELETE /api/documents/:id — Admin-only document deletion
 router.delete('/:id', authenticate, requireRole(ROLE_ID.ADMIN), documentController.deleteDocument);
+
+// POST /api/documents/:id/index — Re-index document through search service
+router.post('/:id/index', authenticate, documentController.reindexDocument);
 
 module.exports = router;
