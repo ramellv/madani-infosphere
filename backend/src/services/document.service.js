@@ -27,6 +27,7 @@ const pool = require('../db/pool');
 const searchService = require('./search.service');
 const { AppError } = require('../middleware/errorHandler');
 const { ROLE_ID } = require('../constants/roles');
+const { ALLOWED_MODULES, DIVISION_SECTION_PERMISSIONS } = require('../constants/permissions');
 
 const MAX_PAGINATION_LIMIT = 50;
 
@@ -54,6 +55,11 @@ async function safeUnlink(filePath) {
  */
 async function getDocuments(params) {
   const moduleName = params.module || 'program';
+  if (!ALLOWED_MODULES.includes(moduleName)) {
+    throw new AppError('VALIDATION_ERROR', 400, 'Modul dokumen tidak valid.', [
+      { field: 'module', message: 'Modul dokumen tidak valid.' },
+    ]);
+  }
   const page = Math.max(1, parseInt(params.page, 10) || 1);
   const rawLimit = parseInt(params.limit, 10) || 10;
   const limit = Math.min(Math.max(1, rawLimit), MAX_PAGINATION_LIMIT);
@@ -129,6 +135,14 @@ async function uploadDocument({ user, file, body }) {
   };
 
   try {
+    // 0. Determine and validate module
+    const targetModule = body.module ? String(body.module).trim() : 'program';
+    if (!ALLOWED_MODULES.includes(targetModule)) {
+      throw new AppError('VALIDATION_ERROR', 400, 'Modul dokumen tidak valid.', [
+        { field: 'module', message: 'Modul dokumen tidak valid.' },
+      ]);
+    }
+
     // 1. Basic validation of required fields
     const title = body.title ? String(body.title).trim() : '';
     if (!title || title.length < 3 || title.length > 255) {
@@ -139,8 +153,8 @@ async function uploadDocument({ user, file, body }) {
 
     const sectionId = parseInt(body.section_id, 10);
     if (!Number.isInteger(sectionId) || sectionId <= 0) {
-      throw new AppError('VALIDATION_ERROR', 400, 'Section program wajib dipilih.', [
-        { field: 'section_id', message: 'Section program wajib dipilih.' },
+      throw new AppError('VALIDATION_ERROR', 400, 'Section dokumen wajib dipilih.', [
+        { field: 'section_id', message: 'Section dokumen wajib dipilih.' },
       ]);
     }
 
@@ -204,12 +218,22 @@ async function uploadDocument({ user, file, body }) {
     // Remove duplicates
     tagIds = [...new Set(tagIds)];
 
-    // 2. Validate section exists and belongs to 'program' module
+    // 2. Validate section exists and belongs to the requested module
     const sectionRecord = await sectionRepository.findById(sectionId);
-    if (!sectionRecord || sectionRecord.module !== 'program') {
-      throw new AppError('VALIDATION_ERROR', 400, 'Section program tidak valid.', [
-        { field: 'section_id', message: 'Section program tidak valid.' },
+    if (!sectionRecord) {
+      throw new AppError('VALIDATION_ERROR', 400, 'Section tidak ditemukan di sistem.', [
+        { field: 'section_id', message: 'Section tidak ditemukan di sistem.' },
       ]);
+    }
+    if (sectionRecord.module !== targetModule) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        400,
+        `Section '${sectionRecord.section_name}' tidak termasuk dalam modul ${targetModule}.`,
+        [
+          { field: 'section_id', message: `Section tidak sesuai dengan modul ${targetModule}.` },
+        ]
+      );
     }
 
     // 3. Validate category exists
@@ -232,21 +256,27 @@ async function uploadDocument({ user, file, body }) {
       }
     }
 
-    // 5. Staff division authorization enforcement (AC-2.10)
+    // 5. Staff division authorization enforcement (AC-2.10, AC-4.03)
     if (user.role_id === ROLE_ID.STAFF) {
       const userRecord = await userRepository.findById(user.user_id);
-      if (!userRecord || userRecord.section_id === null || userRecord.section_id === undefined) {
+      if (!userRecord || !userRecord.division_id) {
         throw new AppError(
           'FORBIDDEN',
           403,
-          'Divisi Anda tidak memiliki kewenangan mengunggah dokumen pada modul Program.'
+          'Divisi Anda tidak memiliki kewenangan mengunggah dokumen.'
         );
       }
-      if (Number(sectionId) !== Number(userRecord.section_id)) {
+
+      const divisionId = userRecord.division_id;
+      const allowedSections =
+        DIVISION_SECTION_PERMISSIONS[divisionId] ||
+        (userRecord.section_id ? [userRecord.section_id] : []);
+
+      if (!allowedSections.includes(Number(sectionId))) {
         throw new AppError(
           'FORBIDDEN',
           403,
-          'Anda hanya memiliki kewenangan mengunggah dokumen pada program divisi Anda.'
+          'Anda tidak memiliki kewenangan mengunggah dokumen pada seksi ini.'
         );
       }
     }
@@ -286,7 +316,7 @@ async function uploadDocument({ user, file, body }) {
           fileType: file.mimetype,
           fileSize: file.size,
           indexStatus: initialIndexStatus,
-          module: 'program',
+          module: targetModule,
           year,
           referencesLink,
         },
@@ -337,7 +367,7 @@ async function uploadDocument({ user, file, body }) {
  */
 async function getDocumentById(documentId) {
   const doc = await documentRepository.findById(documentId);
-  if (!doc || doc.module !== 'program') {
+  if (!doc || !ALLOWED_MODULES.includes(doc.module)) {
     throw new AppError('NOT_FOUND', 404, 'Dokumen tidak ditemukan.');
   }
 
@@ -354,7 +384,7 @@ async function getDocumentById(documentId) {
  */
 async function getDocumentForDownload(documentId) {
   const doc = await documentRepository.findById(documentId);
-  if (!doc || doc.module !== 'program') {
+  if (!doc || !ALLOWED_MODULES.includes(doc.module)) {
     throw new AppError('NOT_FOUND', 404, 'Dokumen tidak ditemukan.');
   }
 
@@ -392,22 +422,27 @@ async function getDocumentForDownload(documentId) {
  */
 async function updateDocument({ documentId, user, body }) {
   const doc = await documentRepository.findById(documentId);
-  if (!doc || doc.module !== 'program') {
+  if (!doc || !ALLOWED_MODULES.includes(doc.module)) {
     throw new AppError('NOT_FOUND', 404, 'Dokumen tidak ditemukan.');
   }
 
-  // Authorization check (AC-2.12)
+  // Authorization check (AC-2.12, AC-4.12)
   if (user.role_id === ROLE_ID.STAFF) {
     if (doc.uploader.user_id !== user.user_id) {
       throw new AppError('FORBIDDEN', 403, 'Anda hanya dapat mengedit dokumen milik Anda sendiri.');
     }
 
     const userRecord = await userRepository.findById(user.user_id);
-    if (!userRecord || Number(doc.section.section_id) !== Number(userRecord.section_id)) {
+    const divisionId = userRecord?.division_id;
+    const allowedSections =
+      (divisionId ? DIVISION_SECTION_PERMISSIONS[divisionId] : null) ||
+      (userRecord?.section_id ? [userRecord.section_id] : []);
+
+    if (!allowedSections.includes(Number(doc.section.section_id))) {
       throw new AppError(
         'FORBIDDEN',
         403,
-        'Anda tidak memiliki kewenangan mengedit dokumen di luar program divisi Anda.'
+        'Anda tidak memiliki kewenangan mengedit dokumen di luar seksi divisi Anda.'
       );
     }
   }
@@ -557,7 +592,7 @@ async function deleteDocument({ documentId, user }) {
   }
 
   const doc = await documentRepository.findById(documentId);
-  if (!doc || doc.module !== 'program') {
+  if (!doc || !ALLOWED_MODULES.includes(doc.module)) {
     throw new AppError('NOT_FOUND', 404, 'Dokumen tidak ditemukan.');
   }
 
@@ -604,7 +639,7 @@ async function deleteDocument({ documentId, user }) {
  */
 async function reindexDocument({ documentId, user }) {
   const doc = await documentRepository.findById(documentId);
-  if (!doc || doc.module !== 'program') {
+  if (!doc || !ALLOWED_MODULES.includes(doc.module)) {
     throw new AppError('NOT_FOUND', 404, 'Dokumen tidak ditemukan.');
   }
 
@@ -613,11 +648,16 @@ async function reindexDocument({ documentId, user }) {
       throw new AppError('FORBIDDEN', 403, 'Anda hanya dapat mengindeks ulang dokumen milik Anda sendiri.');
     }
     const userRecord = await userRepository.findById(user.user_id);
-    if (!userRecord || Number(doc.section.section_id) !== Number(userRecord.section_id)) {
+    const divisionId = userRecord?.division_id;
+    const allowedSections =
+      (divisionId ? DIVISION_SECTION_PERMISSIONS[divisionId] : null) ||
+      (userRecord?.section_id ? [userRecord.section_id] : []);
+
+    if (!allowedSections.includes(Number(doc.section.section_id))) {
       throw new AppError(
         'FORBIDDEN',
         403,
-        'Anda tidak memiliki kewenangan mengindeks dokumen di luar program divisi Anda.'
+        'Anda tidak memiliki kewenangan mengindeks dokumen di luar seksi divisi Anda.'
       );
     }
   }
