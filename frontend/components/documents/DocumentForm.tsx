@@ -24,10 +24,16 @@ import type {
   DocumentUploadResponse,
   DocumentUpdateResponse,
   DocumentUpdatePayload,
+  DocumentModule,
 } from "@/types";
 
 export interface DocumentFormProps {
   mode: "upload" | "edit";
+  /**
+   * Target document module: 'program' | 'knowledge_center' | 'sop'.
+   * Defaults to 'program'.
+   */
+  module?: DocumentModule;
   /**
    * For edit mode: the document to edit.
    */
@@ -59,6 +65,7 @@ function formatFileSize(bytes: number): string {
 
 export function DocumentForm({
   mode,
+  module = "program",
   document,
   initialSectionId,
   onCancel,
@@ -76,6 +83,8 @@ export function DocumentForm({
   const [tags, setTags] = useState<Tag[]>([]);
   const [isLoadingMaster, setIsLoadingMaster] = useState(true);
   const [masterError, setMasterError] = useState<string | null>(null);
+
+  const targetModule: DocumentModule = document?.module || module;
 
   // Form inputs
   const [title, setTitle] = useState(document?.title || "");
@@ -121,8 +130,9 @@ export function DocumentForm({
         setIsLoadingMaster(true);
         setMasterError(null);
 
+        const targetModule: DocumentModule = document?.module || module;
         const [sectionsData, categoriesData, tagsData] = await Promise.all([
-          sectionApi.getSections("program"),
+          sectionApi.getSections(targetModule),
           categoryApi.getCategories(),
           tagApi.getTags().catch(() => []),
         ]);
@@ -137,10 +147,10 @@ export function DocumentForm({
         if (!document) {
           if (initialSectionId && sectionsData.some((s) => s.section_id === initialSectionId)) {
             setSectionId(initialSectionId);
-          } else if (isStaff && user?.division?.section_id) {
+          } else if (isStaff && user?.division?.section_id && sectionsData.some((s) => s.section_id === user.division.section_id)) {
             setSectionId(user.division.section_id);
           } else if (sectionsData.length > 0) {
-            setSectionId((prev) => (prev !== "" ? prev : sectionsData[0].section_id));
+            setSectionId((prev) => (prev !== "" && sectionsData.some((s) => s.section_id === prev) ? prev : sectionsData[0].section_id));
           }
         }
       } catch (err) {
@@ -162,7 +172,7 @@ export function DocumentForm({
     return () => {
       isMounted = false;
     };
-  }, [document, initialSectionId, isStaff, user]);
+  }, [document, initialSectionId, isStaff, user, module]);
 
   // File validation
   const validateAndSetFile = (selectedFile: File) => {
@@ -318,10 +328,18 @@ export function DocumentForm({
           payload
         );
 
+        const targetModule = document?.module || module;
+        const basePath =
+          targetModule === "knowledge_center"
+            ? "/knowledge-center"
+            : targetModule === "sop"
+            ? "/sop"
+            : "/program";
+
         if (onSuccess) {
           onSuccess(result);
         } else {
-          router.push(`/program/dokumen/${document.document_id}?updated=true`);
+          router.push(`${basePath}/dokumen/${document.document_id}?updated=true`);
         }
       } else {
         // Upload mode (POST /api/documents)
@@ -331,6 +349,7 @@ export function DocumentForm({
         formData.append("section_id", String(sectionId));
         formData.append("category_id", String(categoryId));
         formData.append("year", String(year));
+        formData.append("module", module);
 
         if (description.trim()) {
           formData.append("description", description.trim());
@@ -347,7 +366,13 @@ export function DocumentForm({
         if (onSuccess) {
           onSuccess(result);
         } else {
-          router.push(`/program?section=${sectionId}&uploaded=true`);
+          const basePath =
+            module === "knowledge_center"
+              ? "/knowledge-center"
+              : module === "sop"
+              ? "/sop"
+              : "/program";
+          router.push(`${basePath}?section=${sectionId}&uploaded=true`);
         }
       }
     } catch (err) {
@@ -375,12 +400,22 @@ export function DocumentForm({
   const handleCancelClick = () => {
     if (onCancel) {
       onCancel();
-    } else if (isEdit && document) {
-      router.push(`/program/dokumen/${document.document_id}`);
-    } else if (sectionId) {
-      router.push(`/program?section=${sectionId}`);
     } else {
-      router.push("/program");
+      const targetModule = document?.module || module;
+      const basePath =
+        targetModule === "knowledge_center"
+          ? "/knowledge-center"
+          : targetModule === "sop"
+          ? "/sop"
+          : "/program";
+
+      if (isEdit && document) {
+        router.push(`${basePath}/dokumen/${document.document_id}`);
+      } else if (sectionId) {
+        router.push(`${basePath}?section=${sectionId}`);
+      } else {
+        router.push(basePath);
+      }
     }
   };
 
@@ -559,21 +594,65 @@ export function DocumentForm({
 
       {/* 4. Grid: Section & Kategori & Tahun */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {/* Program (Terkunci Sesuai Program yang Dipilih) */}
+        {/* Section / Program */}
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center justify-between">
             <label
               htmlFor="doc-form-section"
               className="text-sm font-semibold text-text-primary"
             >
-              Program
+              {targetModule === "knowledge_center"
+                ? "Kategori / Bagian"
+                : targetModule === "sop"
+                ? "Bagian SOP"
+                : "Program"}
             </label>
-            <span
-              className="inline-flex items-center gap-1 text-[11px] font-medium text-gray-600 bg-gray-100 border border-gray-200/80 px-2 py-0.5 rounded-md select-none"
-              title="Program terkunci sesuai section aktif"
+            {initialSectionId && sections.some((s) => s.section_id === initialSectionId) && (
+              <span
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-gray-600 bg-gray-100 border border-gray-200/80 px-2 py-0.5 rounded-md select-none"
+                title="Terkunci sesuai section aktif"
+              >
+                <svg
+                  className="w-3 h-3 text-gray-500"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth="2"
+                    d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
+                  />
+                </svg>
+                Terkunci
+              </span>
+            )}
+          </div>
+
+          {initialSectionId && sections.some((s) => s.section_id === initialSectionId) ? (
+            <div
+              id="doc-form-section"
+              className="w-full min-h-[42px] flex items-center justify-between px-3.5 py-2.5 rounded-lg border border-border-default/80 bg-gray-100/90 text-sm font-medium text-text-primary cursor-not-allowed select-none transition-colors"
+              aria-readonly="true"
             >
+              <div className="flex items-center gap-2 truncate">
+                <span className="w-2 h-2 rounded-full bg-primary shrink-0" aria-hidden="true" />
+                <span className="truncate">
+                  {selectedSection
+                    ? selectedSection.section_name
+                    : isLoadingMaster
+                    ? "Memuat data bagian..."
+                    : targetModule === "knowledge_center"
+                    ? "Kategori Terpilih"
+                    : targetModule === "sop"
+                    ? "Bagian Terpilih"
+                    : "Program Terpilih"}
+                </span>
+              </div>
               <svg
-                className="w-3 h-3 text-gray-500"
+                className="w-4 h-4 text-gray-400 shrink-0 ml-2"
                 fill="none"
                 stroke="currentColor"
                 viewBox="0 0 24 24"
@@ -586,43 +665,38 @@ export function DocumentForm({
                   d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
                 />
               </svg>
-              Terkunci
-            </span>
-          </div>
-
-          <div
-            id="doc-form-section"
-            className="w-full min-h-[42px] flex items-center justify-between px-3.5 py-2.5 rounded-lg border border-border-default/80 bg-gray-100/90 text-sm font-medium text-text-primary cursor-not-allowed select-none transition-colors"
-            aria-readonly="true"
-          >
-            <div className="flex items-center gap-2 truncate">
-              <span className="w-2 h-2 rounded-full bg-primary shrink-0" aria-hidden="true" />
-              <span className="truncate">
-                {selectedSection
-                  ? selectedSection.section_name
-                  : isLoadingMaster
-                  ? "Memuat program..."
-                  : "Program Terpilih"}
-              </span>
             </div>
-            <svg
-              className="w-4 h-4 text-gray-400 shrink-0 ml-2"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-              aria-hidden="true"
+          ) : (
+            <Select
+              id="doc-form-section"
+              value={sectionId}
+              onChange={(e) => {
+                const val = e.target.value;
+                setSectionId(val === "" ? "" : Number(val));
+              }}
+              required
             >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth="2"
-                d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
-              />
-            </svg>
-          </div>
+              <option value="" disabled>
+                {targetModule === "knowledge_center"
+                  ? "Pilih Kategori"
+                  : targetModule === "sop"
+                  ? "Pilih Bagian SOP"
+                  : "Pilih Program"}
+              </option>
+              {sections.map((sec) => (
+                <option key={sec.section_id} value={sec.section_id}>
+                  {sec.section_name}
+                </option>
+              ))}
+            </Select>
+          )}
 
           <p className="text-xs text-text-muted italic">
-            Dokumen akan otomatis diunggah ke program ini.
+            {targetModule === "knowledge_center"
+              ? "Dokumen akan otomatis diunggah ke kategori ini."
+              : targetModule === "sop"
+              ? "Dokumen akan otomatis diunggah ke bagian SOP ini."
+              : "Dokumen akan otomatis diunggah ke program ini."}
           </p>
 
           {fieldErrors.section_id && (

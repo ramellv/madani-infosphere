@@ -15,6 +15,11 @@ import type {
   DocumentUpdateResponse,
   DocumentDeleteResponse,
   DocumentModule,
+  ContactPerson,
+  ContactPersonListResponse,
+  DashboardStats,
+  RecentDocumentItem,
+  DashboardRecentDocumentsResponse,
 } from "@/types";
 
 export class ApiClientError extends Error {
@@ -450,5 +455,67 @@ export const searchApi = {
       method: "POST",
       body: JSON.stringify({ module: moduleName }),
     });
+  },
+};
+
+/**
+ * Contact Persons API methods (Module 4 / Read-Only)
+ */
+export const contactPersonApi = {
+  /**
+   * GET /api/contact-persons
+   */
+  async getContactPersons(
+    params: { search?: string; q?: string; page?: number; limit?: number } = {}
+  ): Promise<ContactPersonListResponse> {
+    const query = new URLSearchParams();
+    const searchVal = params.search || params.q;
+    if (searchVal && searchVal.trim() !== "") {
+      query.set("search", searchVal.trim());
+    }
+    if (params.page !== undefined && params.page !== null) {
+      query.set("page", String(params.page));
+    }
+    if (params.limit !== undefined && params.limit !== null) {
+      query.set("limit", String(params.limit));
+    }
+
+    const qs = query.toString();
+    const endpoint = `/api/contact-persons${qs ? `?${qs}` : ""}`;
+    return apiRequest<ContactPersonListResponse>(endpoint, { method: "GET" });
+  },
+
+  /**
+   * GET /api/contact-persons/:id
+   */
+  async getContactPersonById(id: number): Promise<ContactPerson> {
+    return apiRequest<ContactPerson>(`/api/contact-persons/${id}`, { method: "GET" });
+  },
+};
+
+/**
+ * Dashboard API methods (Module 4 Extension)
+ */
+export const dashboardApi = {
+  /**
+   * GET /api/dashboard/stats
+   */
+  async getStats(): Promise<DashboardStats> {
+    return apiRequest<DashboardStats>("/api/dashboard/stats", { method: "GET" });
+  },
+
+  /**
+   * GET /api/dashboard/recent-documents
+   */
+  async getRecentDocuments(
+    params: { limit?: number } = {}
+  ): Promise<DashboardRecentDocumentsResponse> {
+    const query = new URLSearchParams();
+    if (params.limit !== undefined && params.limit !== null) {
+      query.set("limit", String(params.limit));
+    }
+    const qs = query.toString();
+    const endpoint = `/api/dashboard/recent-documents${qs ? `?${qs}` : ""}`;
+    return apiRequest<DashboardRecentDocumentsResponse>(endpoint, { method: "GET" });
   },
 };

@@ -120,3 +120,43 @@ export interface DocumentDeleteResponse {
   document_id: number;
   message: string;
 }
+
+export interface ContactPerson {
+  contact_id: number;
+  name: string;
+  organization: string | null;
+  position: string | null;
+  email: string | null;
+  phone: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ContactPersonPagination {
+  page: number;
+  limit: number;
+  total_items: number;
+  total_pages: number;
+}
+
+export interface ContactPersonListResponse {
+  items: ContactPerson[];
+  pagination: ContactPersonPagination;
+}
+
+export interface DashboardStats {
+  whats_up_count: number;
+  program_inisiatif_count: number;
+  program_doc_count: number;
+  knowledge_center_count: number;
+  sop_doc_count: number;
+  contacts_count: number;
+}
+
+export interface RecentDocumentItem extends DocumentItem {
+  detail_path: string;
+}
+
+export interface DashboardRecentDocumentsResponse {
+  items: RecentDocumentItem[];
+}
