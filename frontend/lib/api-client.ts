@@ -18,7 +18,6 @@ import type {
   ContactPerson,
   ContactPersonListResponse,
   DashboardStats,
-  RecentDocumentItem,
   DashboardRecentDocumentsResponse,
 } from "@/types";
 
