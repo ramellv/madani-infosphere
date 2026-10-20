@@ -8,18 +8,19 @@ INSERT INTO roles (role_name, description) VALUES
   ('Admin', 'Akses penuh ke seluruh modul dan pengelolaan data referensi'),
   ('Staff', 'Akses lihat semua dokumen lintas program, hanya bisa edit dokumen milik sendiri');
 
--- 4 Program + 3 section Knowledge Center + 3 section SOP & Guidelines
+-- 4 Program + 4 section Knowledge Center + 3 section SOP & Guidelines
 INSERT INTO sections (section_name, description, module) VALUES
   ('Hutan dan Iklim', NULL, 'program'),
   ('Komoditas Berkelanjutan', NULL, 'program'),
   ('Pembangunan Hijau', NULL, 'program'),
   ('Bio Energi', NULL, 'program'),
-  ('Publikasi', NULL, 'knowledge_center'),
+  ('Publikasi Internal', NULL, 'knowledge_center'),
   ('Media dan Komunikasi', NULL, 'knowledge_center'),
   ('Riset dan Laporan', NULL, 'knowledge_center'),
   ('Keuangan', NULL, 'sop'),
   ('HRGA', NULL, 'sop'),
-  ('Komunikasi', NULL, 'sop');
+  ('Komunikasi', NULL, 'sop'),
+  ('Publikasi Eksternal', NULL, 'knowledge_center');
 
 -- Contoh tipe dokumen — sesuaikan dengan temuan wawancara Anda
 INSERT INTO categories (category_name, description) VALUES
