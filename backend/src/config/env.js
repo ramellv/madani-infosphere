@@ -7,7 +7,10 @@
  * Never logs secret values.
  */
 
+const path = require('path');
 require('dotenv').config();
+require('dotenv').config({ path: path.resolve(__dirname, '../../.env') });
+
 
 // Variables that MUST be non-empty for the application to start (AC-0.2)
 const REQUIRED_NON_EMPTY_VARS = ['DB_HOST', 'DB_USER', 'DB_NAME', 'JWT_ACCESS_SECRET'];

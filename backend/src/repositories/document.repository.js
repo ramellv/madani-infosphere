@@ -377,9 +377,95 @@ async function setTags(documentId, tagIds, connection) {
   await db.query(query, [values]);
 }
 
+/**
+ * Retrieves the latest documents across all modules (program, knowledge_center, sop)
+ * without filtering by a specific module.
+ *
+ * @param {object} [options]
+ * @param {number} [options.limit=5]
+ * @returns {Promise<Array<object>>}
+ */
+async function findRecentDocuments({ limit = 5 } = {}) {
+  const safeLimit = Math.min(Math.max(1, parseInt(limit, 10) || 5), 10);
+
+  const dataQuery = `
+    SELECT
+      d.document_id,
+      d.user_id,
+      d.section_id,
+      d.category_id,
+      d.title,
+      d.description,
+      d.file_name,
+      d.file_type,
+      d.file_size,
+      d.index_status,
+      d.module,
+      d.year,
+      d.references_link,
+      d.created_at,
+      d.updated_at,
+      s.section_name,
+      c.category_name,
+      u.full_name AS uploader_name,
+      dv.division_name
+    FROM documents d
+    JOIN sections s ON d.section_id = s.section_id
+    JOIN categories c ON d.category_id = c.category_id
+    JOIN users u ON d.user_id = u.user_id
+    JOIN divisions dv ON u.division_id = dv.division_id
+    ORDER BY d.created_at DESC, d.document_id DESC
+    LIMIT ?
+  `;
+
+  const [rows] = await pool.query(dataQuery, [Number(safeLimit)]);
+
+  if (rows.length === 0) {
+    return [];
+  }
+
+  // Batch load tags
+  const docIds = rows.map((r) => r.document_id);
+  const placeholders = docIds.map(() => '?').join(', ');
+  const tagsQuery = `
+    SELECT
+      dt.document_id,
+      t.tag_id,
+      t.tag_name
+    FROM document_tags dt
+    JOIN tags t ON dt.tag_id = t.tag_id
+    WHERE dt.document_id IN (${placeholders})
+    ORDER BY t.tag_name ASC
+  `;
+  const [tagRows] = await pool.query(tagsQuery, docIds);
+
+  const tagsByDocId = new Map();
+  for (const tagRow of tagRows) {
+    if (!tagsByDocId.has(tagRow.document_id)) {
+      tagsByDocId.set(tagRow.document_id, []);
+    }
+    tagsByDocId.get(tagRow.document_id).push(tagRow);
+  }
+
+  return rows.map((row) => {
+    const docObj = toDocumentObject(row, tagsByDocId.get(row.document_id) || []);
+    let detailPath = `/program/dokumen/${docObj.document_id}`;
+    if (docObj.module === 'knowledge_center') {
+      detailPath = `/knowledge-center/dokumen/${docObj.document_id}`;
+    } else if (docObj.module === 'sop') {
+      detailPath = `/sop/dokumen/${docObj.document_id}`;
+    }
+    return {
+      ...docObj,
+      detail_path: detailPath,
+    };
+  });
+}
+
 module.exports = {
   findAll,
   findById,
+  findRecentDocuments,
   create,
   update,
   deleteById,
