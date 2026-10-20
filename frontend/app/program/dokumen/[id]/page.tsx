@@ -226,40 +226,58 @@ function DocumentDetailContent() {
 
         <main className="flex-1 py-8">
           <PageContainer className="flex flex-col gap-6">
-            {/* Breadcrumb Navigation matching Mockup */}
-            <nav
-              aria-label="Breadcrumb"
-              className="flex items-center gap-2 text-xs font-sans text-text-muted flex-wrap"
-            >
-              <Link
-                href="/program"
-                className="hover:text-primary-dark transition-colors font-medium"
+            {/* Back Button and Breadcrumb Navigation */}
+            <div className="flex items-center gap-3 flex-wrap">
+              <button
+                type="button"
+                onClick={() =>
+                  router.push(
+                    document ? `/program?section=${document.section.section_id}` : "/program"
+                  )
+                }
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-text-secondary bg-white border border-border-default/80 rounded-lg shadow-2xs hover:bg-[#F2F7E9] hover:text-primary-dark hover:border-primary/40 transition-all select-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                aria-label="Kembali ke Program"
               >
-                Program
-              </Link>
-              <span className="text-gray-400 select-none" aria-hidden="true">
-                ›
-              </span>
-              {document ? (
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+                </svg>
+                <span>Kembali</span>
+              </button>
+
+              <nav
+                aria-label="Breadcrumb"
+                className="flex items-center gap-2 text-xs font-sans text-text-muted flex-wrap"
+              >
                 <Link
-                  href={`/program?section=${document.section.section_id}`}
+                  href="/program"
                   className="hover:text-primary-dark transition-colors font-medium"
                 >
-                  {document.section.section_name}
+                  Program
                 </Link>
-              ) : (
-                <span>Program</span>
-              )}
-              <span className="text-gray-400 select-none" aria-hidden="true">
-                ›
-              </span>
-              <span
-                className="text-primary-dark font-semibold select-none truncate max-w-xs sm:max-w-md"
-                aria-current="page"
-              >
-                {document ? document.title : "Detail Dokumen"}
-              </span>
-            </nav>
+                <span className="text-gray-400 select-none" aria-hidden="true">
+                  ›
+                </span>
+                {document ? (
+                  <Link
+                    href={`/program?section=${document.section.section_id}`}
+                    className="hover:text-primary-dark transition-colors font-medium"
+                  >
+                    {document.section.section_name}
+                  </Link>
+                ) : (
+                  <span>Program</span>
+                )}
+                <span className="text-gray-400 select-none" aria-hidden="true">
+                  ›
+                </span>
+                <span
+                  className="text-primary-dark font-semibold select-none truncate max-w-xs sm:max-w-md"
+                  aria-current="page"
+                >
+                  {document ? document.title : "Detail Dokumen"}
+                </span>
+              </nav>
+            </div>
 
             {/* Success / Error Alerts */}
             {updateSuccess && (
@@ -486,87 +504,30 @@ function DocumentDetailContent() {
                   </div>
                 </div>
 
-                {/* 2. Middle Section: Pratinjau Dokumen Card matching Mockup */}
-                <div className="bg-white rounded-2xl p-6 sm:p-8 border border-border-default/80 shadow-xs flex flex-col gap-4">
-                  <div className="flex items-center justify-between pb-2 border-b border-border-default/60">
-                    <h2 className="font-heading font-bold text-lg text-text-primary">
-                      Pratinjau Dokumen
-                    </h2>
-
-                    <button
-                      type="button"
-                      onClick={handleDownload}
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-text-muted hover:text-primary-dark transition-colors"
-                      title="Unduh Berkas Lengkap"
-                    >
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
-                      </svg>
-                      <span>Penuh</span>
-                    </button>
-                  </div>
-
-                  {/* Pratinjau Frame */}
-                  <div className="bg-[#FAF8F5] rounded-xl p-6 sm:p-12 flex flex-col items-center justify-center border border-border-default/50 min-h-[360px] text-center">
-                    <div className="w-16 h-16 rounded-2xl bg-white shadow-xs border border-border-default/80 flex items-center justify-center text-primary-dark mb-4">
-                      <svg className="w-8 h-8 text-[#366B14]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.5L19 7.5V19a2 2 0 01-2 2z" />
-                      </svg>
-                    </div>
-
-                    <h3 className="font-heading font-bold text-base text-text-primary max-w-md truncate">
-                      {document.file_name}
-                    </h3>
-                    <p className="font-sans text-xs text-text-muted mt-1 max-w-sm">
-                      Format berkas {fileExtension} berukuran {formatFileSize(document.file_size)}.
-                    </p>
-
-                    <div className="mt-5">
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        onClick={handleDownload}
-                        disabled={isDownloading}
-                        className="bg-[#366B14] hover:bg-[#2E5124] text-white"
-                        leftIcon={
-                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-                          </svg>
-                        }
-                      >
-                        Unduh Berkas untuk Membaca
-                      </Button>
-                    </div>
-
-                    {/* Pagination Mock Indicator */}
-                    <div className="mt-8 inline-flex items-center gap-4 px-4 py-1.5 rounded-full bg-white border border-border-default/60 shadow-2xs text-xs font-medium text-text-muted">
-                      <span>‹</span>
-                      <span>Halaman 1 / 1</span>
-                      <span>›</span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* 3. Bottom Section: Deskripsi Dokumen Card matching Mockup */}
-                <div className="bg-white rounded-2xl p-6 sm:p-8 border border-border-default/80 shadow-xs flex flex-col gap-3">
-                  <h2 className="font-heading font-bold text-lg text-text-primary pb-2 border-b border-border-default/60">
+                {/* 2. Middle Section: Deskripsi Dokumen */}
+                <div className="bg-white rounded-2xl p-6 sm:p-8 border border-border-default/80 shadow-xs">
+                  <h2 className="text-base font-heading font-bold text-text-primary mb-3">
                     Deskripsi Dokumen
                   </h2>
+                  {document.description ? (
+                    <p className="font-sans text-sm sm:text-base text-text-primary/90 leading-relaxed whitespace-pre-line">
+                      {document.description}
+                    </p>
+                  ) : (
+                    <p className="font-sans text-sm text-text-muted italic">
+                      Tidak ada deskripsi tambahan untuk dokumen ini.
+                    </p>
+                  )}
 
-                  <p className="font-sans text-sm text-text-muted leading-relaxed whitespace-pre-line">
-                    {document.description || "Tidak ada deskripsi singkat untuk dokumen ini."}
-                  </p>
-
+                  {/* References Link if available */}
                   {document.references_link && (
-                    <div className="mt-4 pt-4 border-t border-border-default/40">
-                      <p className="text-xs font-semibold text-text-muted uppercase tracking-wider mb-1">
-                        Tautan Referensi Eksternal
-                      </p>
+                    <div className="mt-5 pt-4 border-t border-border-default/60 flex items-center gap-2">
+                      <span className="text-xs text-text-muted font-medium">Tautan Referensi Eksternal:</span>
                       <a
                         href={document.references_link}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-xs text-primary-dark font-medium underline break-all hover:text-primary transition-colors inline-flex items-center gap-1"
+                        className="text-xs font-semibold text-primary-dark hover:underline flex items-center gap-1"
                       >
                         <span>{document.references_link}</span>
                         <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -575,6 +536,34 @@ function DocumentDetailContent() {
                       </a>
                     </div>
                   )}
+                </div>
+
+                {/* 3. Bottom Section: Metadata Klasifikasi */}
+                <div className="bg-white rounded-2xl p-6 sm:p-8 border border-border-default/80 shadow-xs">
+                  <h2 className="text-base font-heading font-bold text-text-primary mb-4">
+                    Metadata Klasifikasi
+                  </h2>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-xs sm:text-sm">
+                    <div className="flex flex-col gap-1">
+                      <span className="text-text-muted text-xs">Modul Dokumen</span>
+                      <span className="font-semibold text-text-primary">Program Inisiatif</span>
+                    </div>
+
+                    <div className="flex flex-col gap-1">
+                      <span className="text-text-muted text-xs">Kategori Program</span>
+                      <span className="font-semibold text-text-primary">
+                        {document.section.section_name}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-col gap-1">
+                      <span className="text-text-muted text-xs">Tipe Dokumen</span>
+                      <span className="font-semibold text-text-primary">
+                        {document.category.category_name}
+                      </span>
+                    </div>
+                  </div>
                 </div>
               </div>
             )}
