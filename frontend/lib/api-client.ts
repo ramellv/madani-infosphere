@@ -6,7 +6,13 @@ import type {
   ApiErrorDetail,
   Section,
   Category,
+  CategoryCreatePayload,
+  CategoryUpdatePayload,
+  CategoryDeleteResponse,
   Tag,
+  TagCreatePayload,
+  TagUpdatePayload,
+  TagDeleteResponse,
   DocumentItem,
   DocumentListResponse,
   DocumentFilterParams,
@@ -259,7 +265,7 @@ export const sectionApi = {
 };
 
 /**
- * Categories API methods
+ * Categories API methods (Module 5A CRUD)
  */
 export const categoryApi = {
   /**
@@ -268,10 +274,46 @@ export const categoryApi = {
   async getCategories(): Promise<Category[]> {
     return apiRequest<Category[]>("/api/categories", { method: "GET" });
   },
+
+  /**
+   * GET /api/categories/:id
+   */
+  async getCategoryById(id: number): Promise<Category> {
+    return apiRequest<Category>(`/api/categories/${id}`, { method: "GET" });
+  },
+
+  /**
+   * POST /api/categories (Admin only)
+   */
+  async createCategory(payload: CategoryCreatePayload): Promise<Category> {
+    return apiRequest<Category>("/api/categories", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  /**
+   * PUT /api/categories/:id (Admin only)
+   */
+  async updateCategory(id: number, payload: CategoryUpdatePayload): Promise<Category> {
+    return apiRequest<Category>(`/api/categories/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  /**
+   * DELETE /api/categories/:id (Admin only)
+   */
+  async deleteCategory(id: number): Promise<CategoryDeleteResponse> {
+    return apiRequest<CategoryDeleteResponse>(`/api/categories/${id}`, {
+      method: "DELETE",
+    });
+  },
 };
 
 /**
- * Tags API methods
+ * Tags API methods (Module 5A CRUD)
  */
 export const tagApi = {
   /**
@@ -279,6 +321,42 @@ export const tagApi = {
    */
   async getTags(): Promise<Tag[]> {
     return apiRequest<Tag[]>("/api/tags", { method: "GET" });
+  },
+
+  /**
+   * GET /api/tags/:id
+   */
+  async getTagById(id: number): Promise<Tag> {
+    return apiRequest<Tag>(`/api/tags/${id}`, { method: "GET" });
+  },
+
+  /**
+   * POST /api/tags (Admin only)
+   */
+  async createTag(payload: TagCreatePayload): Promise<Tag> {
+    return apiRequest<Tag>("/api/tags", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  /**
+   * PUT /api/tags/:id (Admin only)
+   */
+  async updateTag(id: number, payload: TagUpdatePayload): Promise<Tag> {
+    return apiRequest<Tag>(`/api/tags/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  /**
+   * DELETE /api/tags/:id (Admin only)
+   */
+  async deleteTag(id: number): Promise<TagDeleteResponse> {
+    return apiRequest<TagDeleteResponse>(`/api/tags/${id}`, {
+      method: "DELETE",
+    });
   },
 };
 

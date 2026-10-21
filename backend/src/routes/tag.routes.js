@@ -2,18 +2,30 @@
 
 /**
  * routes/tag.routes.js
- * Express routing for document tags.
+ * Express routing for document tags (Module 5A).
  *
- *   GET /api/tags — retrieves all tags
+ *   GET    /api/tags     — retrieves all tags (all authenticated users)
+ *   GET    /api/tags/:id — retrieves a single tag (all authenticated users)
+ *   POST   /api/tags     — creates a new tag (Admin only)
+ *   PUT    /api/tags/:id — updates an existing tag (Admin only)
+ *   DELETE /api/tags/:id — deletes a tag (Admin only, unlinks from documents)
  */
 
 const { Router } = require('express');
 const tagController = require('../controllers/tag.controller');
 const authenticate = require('../middleware/authenticate');
+const requireRole = require('../middleware/requireRole');
+const { ROLE_ID } = require('../constants/roles');
 
 const router = Router();
 
-// GET /api/tags
+// Read routes — all authenticated users
 router.get('/', authenticate, tagController.getTags);
+router.get('/:id', authenticate, tagController.getTagById);
+
+// Mutation routes — Admin only
+router.post('/', authenticate, requireRole(ROLE_ID.ADMIN), tagController.createTag);
+router.put('/:id', authenticate, requireRole(ROLE_ID.ADMIN), tagController.updateTag);
+router.delete('/:id', authenticate, requireRole(ROLE_ID.ADMIN), tagController.deleteTag);
 
 module.exports = router;

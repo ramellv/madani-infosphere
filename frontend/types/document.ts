@@ -15,15 +15,46 @@ export interface Category {
   category_id: number;
   category_name: string;
   description: string | null;
+  document_count?: number;
   created_at?: string;
   updated_at?: string;
+}
+
+export interface CategoryCreatePayload {
+  category_name: string;
+  description?: string | null;
+}
+
+export interface CategoryUpdatePayload {
+  category_name: string;
+  description?: string | null;
+}
+
+export interface CategoryDeleteResponse {
+  message: string;
+  category_id: number;
 }
 
 export interface Tag {
   tag_id: number;
   tag_name: string;
+  document_count?: number;
   created_at?: string;
   updated_at?: string;
+}
+
+export interface TagCreatePayload {
+  tag_name: string;
+}
+
+export interface TagUpdatePayload {
+  tag_name: string;
+}
+
+export interface TagDeleteResponse {
+  message: string;
+  tag_id: number;
+  affected_documents?: number;
 }
 
 export interface DocumentUploader {
