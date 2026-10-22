@@ -89,10 +89,26 @@ async function deleteExpiredSessionsByUserId(userId) {
   return result.affectedRows;
 }
 
+/**
+ * Deletes all sessions for a specific user (used when deactivating account).
+ *
+ * @param {number} userId
+ * @returns {Promise<number>} Number of deleted rows
+ */
+async function deleteAllSessionsByUserId(userId) {
+  const query = `
+    DELETE FROM sessions
+    WHERE user_id = ?
+  `;
+  const [result] = await pool.query(query, [userId]);
+  return result.affectedRows;
+}
+
 module.exports = {
   createSession,
   findActiveSessionByHash,
   deleteSessionByHash,
   deleteSessionById,
   deleteExpiredSessionsByUserId,
+  deleteAllSessionsByUserId,
 };

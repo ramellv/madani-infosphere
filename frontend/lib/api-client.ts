@@ -25,6 +25,14 @@ import type {
   ContactPersonListResponse,
   DashboardStats,
   DashboardRecentDocumentsResponse,
+  SystemUser,
+  Division,
+  Role,
+  UserCreatePayload,
+  UserUpdatePayload,
+  UserStatusUpdatePayload,
+  UserResetPasswordPayload,
+  UserResetPasswordResponse,
 } from "@/types";
 
 export class ApiClientError extends Error {
@@ -594,5 +602,109 @@ export const dashboardApi = {
     const qs = query.toString();
     const endpoint = `/api/dashboard/recent-documents${qs ? `?${qs}` : ""}`;
     return apiRequest<DashboardRecentDocumentsResponse>(endpoint, { method: "GET" });
+  },
+};
+
+/**
+ * Divisions API methods (Module 5B Reference Data)
+ */
+export const divisionApi = {
+  /**
+   * GET /api/divisions (Admin only)
+   */
+  async getDivisions(): Promise<Division[]> {
+    return apiRequest<Division[]>("/api/divisions", { method: "GET" });
+  },
+
+  /**
+   * GET /api/divisions/:id (Admin only)
+   */
+  async getDivisionById(id: number): Promise<Division> {
+    return apiRequest<Division>(`/api/divisions/${id}`, { method: "GET" });
+  },
+};
+
+/**
+ * Roles API methods (Module 5B Reference Data)
+ */
+export const roleApi = {
+  /**
+   * GET /api/roles (Admin only)
+   */
+  async getRoles(): Promise<Role[]> {
+    return apiRequest<Role[]>("/api/roles", { method: "GET" });
+  },
+
+  /**
+   * GET /api/roles/:id (Admin only)
+   */
+  async getRoleById(id: number): Promise<Role> {
+    return apiRequest<Role>(`/api/roles/${id}`, { method: "GET" });
+  },
+};
+
+/**
+ * User Management API methods (Module 5B CRUD & Account Operations)
+ */
+export const userApi = {
+  /**
+   * GET /api/users (Admin only)
+   */
+  async getUsers(): Promise<SystemUser[]> {
+    return apiRequest<SystemUser[]>("/api/users", { method: "GET" });
+  },
+
+  /**
+   * GET /api/users/:id (Admin only)
+   */
+  async getUserById(id: number): Promise<SystemUser> {
+    return apiRequest<SystemUser>(`/api/users/${id}`, { method: "GET" });
+  },
+
+  /**
+   * POST /api/users (Admin only)
+   */
+  async createUser(payload: UserCreatePayload): Promise<SystemUser> {
+    return apiRequest<SystemUser>("/api/users", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  /**
+   * PUT /api/users/:id (Admin only)
+   */
+  async updateUser(id: number, payload: UserUpdatePayload): Promise<SystemUser> {
+    return apiRequest<SystemUser>(`/api/users/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  /**
+   * PATCH /api/users/:id/status (Admin only)
+   */
+  async updateUserStatus(
+    id: number,
+    statusPayload: boolean | UserStatusUpdatePayload
+  ): Promise<SystemUser> {
+    const isActive = typeof statusPayload === "boolean" ? statusPayload : statusPayload.is_active;
+    return apiRequest<SystemUser>(`/api/users/${id}/status`, {
+      method: "PATCH",
+      body: JSON.stringify({ is_active: isActive }),
+    });
+  },
+
+  /**
+   * POST /api/users/:id/reset-password (Admin only)
+   */
+  async resetPassword(
+    id: number,
+    payload: UserResetPasswordPayload
+  ): Promise<UserResetPasswordResponse> {
+    return apiRequest<UserResetPasswordResponse>(`/api/users/${id}/reset-password`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
   },
 };

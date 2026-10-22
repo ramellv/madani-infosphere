@@ -19,3 +19,4 @@ export type { ProtectedRouteProps } from "@/components/layout/ProtectedRoute";
 
 export * from "./auth";
 export * from "./document";
+export * from "./user";

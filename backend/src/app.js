@@ -17,6 +17,9 @@ const tagRoutes = require('./routes/tag.routes');
 const documentRoutes = require('./routes/document.routes');
 const contactRoutes = require('./routes/contact.routes');
 const dashboardRoutes = require('./routes/dashboard.routes');
+const divisionRoutes = require('./routes/division.routes');
+const roleRoutes = require('./routes/role.routes');
+const userRoutes = require('./routes/user.routes');
 const cookieParser = require('./middleware/cookieParser');
 const notFound = require('./middleware/notFound');
 const { errorHandler } = require('./middleware/errorHandler');
@@ -42,6 +45,9 @@ app.use('/api/categories', categoryRoutes);
 app.use('/api/tags', tagRoutes);
 app.use('/api/documents', documentRoutes);
 app.use('/api/contact-persons', contactRoutes);
+app.use('/api/divisions', divisionRoutes);
+app.use('/api/roles', roleRoutes);
+app.use('/api/users', userRoutes);
 
 
 // 404 handler for unknown routes (AC-0.4)
