@@ -43,7 +43,7 @@ export function ConfirmDialog({
           <Button
             type="button"
             variant="outline"
-            className="flex-1 max-w-[160px]"
+            className="flex-1 min-w-[120px] max-w-[180px] justify-center whitespace-nowrap text-center"
             onClick={onClose}
             disabled={isLoading}
           >
@@ -52,7 +52,7 @@ export function ConfirmDialog({
           <Button
             type="button"
             variant={confirmVariant}
-            className="flex-1 max-w-[160px]"
+            className="flex-1 min-w-[120px] max-w-[180px] justify-center whitespace-nowrap text-center"
             onClick={onConfirm}
             isLoading={isLoading}
             leftIcon={confirmIcon}

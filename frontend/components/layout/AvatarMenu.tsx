@@ -31,7 +31,6 @@ export function AvatarMenu({
   onLogoutClick,
   settingsHref = "/pengaturan",
   adminPanelHref = "/kelola-sistem",
-  kelolaContactPersonHref = "/kelola-contact-person",
   className,
 }: AvatarMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
@@ -177,35 +176,6 @@ export function AvatarMenu({
                   />
                 </svg>
                 <span className="font-sans font-medium">Kelola Sistem</span>
-              </div>
-              <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-amber-100 text-amber-800 tracking-wider">
-                ADMIN
-              </span>
-            </Link>
-
-            <Link
-              href={kelolaContactPersonHref}
-              role="menuitem"
-              onClick={onClose}
-              className="flex items-center justify-between px-3 py-2.5 rounded-lg text-sm text-text-primary hover:bg-[#F8FBF0] hover:text-brown transition-colors group"
-            >
-              <div className="flex items-center gap-3">
-                {/* Users Contact Icon */}
-                <svg
-                  className="w-4 h-4 text-gray-500 group-hover:text-brown transition-colors shrink-0"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                  aria-hidden="true"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="1.8"
-                    d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"
-                  />
-                </svg>
-                <span className="font-sans font-medium">Kelola Contact Person</span>
               </div>
               <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-amber-100 text-amber-800 tracking-wider">
                 ADMIN
