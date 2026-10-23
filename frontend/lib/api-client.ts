@@ -33,6 +33,13 @@ import type {
   UserStatusUpdatePayload,
   UserResetPasswordPayload,
   UserResetPasswordResponse,
+  WeeklyMeetingItem,
+  WeeklyMeetingListResponse,
+  WeeklyMeetingMutationResponse,
+  PhotoDeleteResponse,
+  MeetingDocument,
+  MeetingDocumentMutationResponse,
+  MeetingDocumentDeleteResponse,
 } from "@/types";
 
 export class ApiClientError extends Error {
@@ -705,6 +712,250 @@ export const userApi = {
     return apiRequest<UserResetPasswordResponse>(`/api/users/${id}/reset-password`, {
       method: "POST",
       body: JSON.stringify(payload),
+    });
+  },
+};
+
+/**
+ * Weekly Meeting API methods (Module 7: "What's up Madani")
+ */
+export const weeklyMeetingApi = {
+  /**
+   * GET /api/weekly-meetings
+   * Fetches paginated weekly meetings.
+   */
+  async getWeeklyMeetings(params: { page?: number; limit?: number } = {}): Promise<WeeklyMeetingListResponse> {
+    const searchParams = new URLSearchParams();
+    if (params.page) searchParams.set("page", String(params.page));
+    if (params.limit) searchParams.set("limit", String(params.limit));
+    const query = searchParams.toString();
+    const endpoint = query ? `/api/weekly-meetings?${query}` : "/api/weekly-meetings";
+    return apiRequest<WeeklyMeetingListResponse>(endpoint, { method: "GET" });
+  },
+
+  /**
+   * GET /api/weekly-meetings/:id
+   * Fetches single weekly meeting detail by ID.
+   */
+  async getWeeklyMeetingById(id: number): Promise<WeeklyMeetingItem> {
+    return apiRequest<WeeklyMeetingItem>(`/api/weekly-meetings/${id}`, { method: "GET" });
+  },
+
+  /**
+   * POST /api/weekly-meetings
+   * Creates a new weekly meeting with optional photos (Admin only).
+   */
+  async createWeeklyMeeting(formData: FormData): Promise<WeeklyMeetingMutationResponse> {
+    return apiRequest<WeeklyMeetingMutationResponse>("/api/weekly-meetings", {
+      method: "POST",
+      body: formData,
+    });
+  },
+
+  /**
+   * PUT /api/weekly-meetings/:id
+   * Updates weekly meeting metadata and photos (Admin only).
+   */
+  async updateWeeklyMeeting(id: number, formData: FormData): Promise<WeeklyMeetingMutationResponse> {
+    return apiRequest<WeeklyMeetingMutationResponse>(`/api/weekly-meetings/${id}`, {
+      method: "PUT",
+      body: formData,
+    });
+  },
+
+  /**
+   * DELETE /api/weekly-meetings/:id
+   * Deletes a weekly meeting and all its photos (Admin only).
+   */
+  async deleteWeeklyMeeting(id: number): Promise<WeeklyMeetingMutationResponse> {
+    return apiRequest<WeeklyMeetingMutationResponse>(`/api/weekly-meetings/${id}`, {
+      method: "DELETE",
+    });
+  },
+
+  /**
+   * DELETE /api/weekly-meetings/photos/:photoId
+   * Deletes a single meeting photo (Admin only).
+   */
+  async deletePhoto(photoId: number): Promise<PhotoDeleteResponse> {
+    return apiRequest<PhotoDeleteResponse>(`/api/weekly-meetings/photos/${photoId}`, {
+      method: "DELETE",
+    });
+  },
+
+  /**
+   * GET /api/weekly-meetings/photos/:photoId
+   * Securely downloads photo as a binary Blob with JWT authentication and single-retry on 401.
+   */
+  async getPhotoBlob(photoId: number): Promise<Blob> {
+    const url = `${API_BASE_URL}/api/weekly-meetings/photos/${photoId}`;
+    const token = getInMemoryAccessToken();
+    const headers: Record<string, string> = {};
+    if (token) {
+      headers["Authorization"] = `Bearer ${token}`;
+    }
+
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        method: "GET",
+        headers,
+        credentials: "include",
+      });
+    } catch {
+      throw new ApiClientError(
+        0,
+        "NETWORK_ERROR",
+        "Gagal terhubung ke server saat memuat foto."
+      );
+    }
+
+    // Handle token refresh if 401
+    if (response.status === 401) {
+      const refreshed = await authApi.refresh().catch(() => null);
+      if (refreshed) {
+        const freshToken = getInMemoryAccessToken();
+        if (freshToken) {
+          headers["Authorization"] = `Bearer ${freshToken}`;
+        }
+        try {
+          response = await fetch(url, {
+            method: "GET",
+            headers,
+            credentials: "include",
+          });
+        } catch {
+          throw new ApiClientError(
+            0,
+            "NETWORK_ERROR",
+            "Gagal terhubung ke server saat memuat foto."
+          );
+        }
+      }
+    }
+
+    if (!response.ok) {
+      throw new ApiClientError(
+        response.status,
+        "PHOTO_FETCH_FAILED",
+        "Gagal memuat berkas foto pertemuan."
+      );
+    }
+
+    return response.blob();
+  },
+
+  /**
+   * PUT /api/weekly-meetings/:id/document
+   * Uploads or replaces meeting document attachment (Admin only).
+   */
+  async uploadDocument(meetingId: number, file: File): Promise<MeetingDocumentMutationResponse> {
+    const formData = new FormData();
+    formData.append("file", file);
+
+    return apiRequest<MeetingDocumentMutationResponse>(`/api/weekly-meetings/${meetingId}/document`, {
+      method: "PUT",
+      body: formData,
+    });
+  },
+
+  /**
+   * GET /api/weekly-meetings/:id/document/download
+   * Securely downloads meeting document with token refresh and Content-Disposition parsing.
+   */
+  async downloadDocument(meetingId: number, fallbackFileName?: string): Promise<void> {
+    const url = `${API_BASE_URL}/api/weekly-meetings/${meetingId}/document/download`;
+    const token = getInMemoryAccessToken();
+    const headers: Record<string, string> = {};
+    if (token) {
+      headers["Authorization"] = `Bearer ${token}`;
+    }
+
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        method: "GET",
+        headers,
+        credentials: "include",
+      });
+    } catch {
+      throw new ApiClientError(
+        0,
+        "NETWORK_ERROR",
+        "Gagal terhubung ke server saat mengunduh dokumen."
+      );
+    }
+
+    if (response.status === 401) {
+      const refreshed = await authApi.refresh().catch(() => null);
+      if (refreshed) {
+        const freshToken = getInMemoryAccessToken();
+        if (freshToken) {
+          headers["Authorization"] = `Bearer ${freshToken}`;
+        }
+        try {
+          response = await fetch(url, {
+            method: "GET",
+            headers,
+            credentials: "include",
+          });
+        } catch {
+          throw new ApiClientError(
+            0,
+            "NETWORK_ERROR",
+            "Gagal terhubung ke server saat mengunduh dokumen."
+          );
+        }
+      }
+    }
+
+    if (!response.ok) {
+      let errorMsg = "Gagal mengunduh berkas dokumen notulensi.";
+      try {
+        const errJson = await response.json();
+        if (errJson?.error?.message) {
+          errorMsg = errJson.error.message;
+        }
+      } catch {
+        // ignore if not json
+      }
+      throw new ApiClientError(
+        response.status,
+        "DOWNLOAD_FAILED",
+        errorMsg
+      );
+    }
+
+    const blob = await response.blob();
+    const disposition = response.headers.get("content-disposition");
+    let fileName = fallbackFileName || `notulensi-meeting-${meetingId}`;
+    if (disposition) {
+      const matchUtf8 = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+      const matchNormal = disposition.match(/filename="?([^";]+)"?/i);
+      if (matchUtf8 && matchUtf8[1]) {
+        fileName = decodeURIComponent(matchUtf8[1]);
+      } else if (matchNormal && matchNormal[1]) {
+        fileName = matchNormal[1];
+      }
+    }
+
+    const blobUrl = window.URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = blobUrl;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.URL.revokeObjectURL(blobUrl);
+  },
+
+  /**
+   * DELETE /api/weekly-meetings/:id/document
+   * Deletes meeting document attachment (Admin only).
+   */
+  async deleteDocument(meetingId: number): Promise<MeetingDocumentDeleteResponse> {
+    return apiRequest<MeetingDocumentDeleteResponse>(`/api/weekly-meetings/${meetingId}/document`, {
+      method: "DELETE",
     });
   },
 };

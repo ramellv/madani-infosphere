@@ -8,9 +8,42 @@
  */
 
 const path = require('path');
-require('dotenv').config();
-require('dotenv').config({ path: path.resolve(__dirname, '../../.env') });
+const fs = require('fs');
+const dotenv = require('dotenv');
 
+const isTestEnv = process.env.NODE_ENV === 'test' || process.env.APP_ENV === 'test';
+
+if (isTestEnv) {
+  // In test mode, strictly load .env.test to prevent development database leakage.
+  // Check backend/.env.test first, then repo root .env.test.
+  const backendTestEnvPath = path.resolve(__dirname, '../../.env.test');
+  const rootTestEnvPath = path.resolve(__dirname, '../../../.env.test');
+
+  if (fs.existsSync(backendTestEnvPath)) {
+    dotenv.config({ path: backendTestEnvPath, override: true });
+  } else if (fs.existsSync(rootTestEnvPath)) {
+    dotenv.config({ path: rootTestEnvPath, override: true });
+  } else {
+    console.warn(
+      '[env] PERINGATAN: Mode test aktif, tetapi file .env.test tidak ditemukan.\n' +
+        '       Salin backend/.env.test.example ke backend/.env.test untuk konfigurasi test yang terisolasi.'
+    );
+  }
+
+  // Safety check: Test mode MUST NEVER point to development database 'madani_infosphere'
+  if (process.env.DB_NAME && process.env.DB_NAME !== 'madani_infosphere_test') {
+    console.error(
+      `[env] FATAL: Mode test aktif, tetapi DB_NAME terkonfigurasi sebagai "${process.env.DB_NAME}".\n` +
+        `       Pengujian backend DILARANG MUTLAK berjalan pada database selain "madani_infosphere_test".\n` +
+        `       Periksa backend/.env.test Anda.`
+    );
+    process.exit(1);
+  }
+} else {
+  // Standard development loading: load cwd .env then backend/.env
+  dotenv.config();
+  dotenv.config({ path: path.resolve(__dirname, '../../.env') });
+}
 
 // Variables that MUST be non-empty for the application to start (AC-0.2)
 const REQUIRED_NON_EMPTY_VARS = ['DB_HOST', 'DB_USER', 'DB_NAME', 'JWT_ACCESS_SECRET'];
@@ -26,9 +59,11 @@ if (process.env.DB_PASSWORD === undefined) {
 }
 
 if (missing.length > 0) {
+  const exampleFile = isTestEnv ? 'backend/.env.test.example' : 'backend/.env.example';
+  const targetFile = isTestEnv ? 'backend/.env.test' : 'backend/.env';
   console.error(
     `[env] FATAL: Variabel lingkungan wajib tidak ditemukan: ${missing.join(', ')}.\n` +
-      `       Salin backend/.env.example ke backend/.env lalu isi nilainya.`
+      `       Salin ${exampleFile} ke ${targetFile} lalu isi nilainya.`
   );
   process.exit(1);
 }
@@ -39,6 +74,13 @@ if (process.env.JWT_ACCESS_SECRET.length < 32) {
     '[env] PERINGATAN: JWT_ACCESS_SECRET kurang dari 32 karakter. Gunakan string acak yang lebih panjang di produksi.'
   );
 }
+
+// Deterministic upload directory resolution (eliminates process.cwd() ambiguity)
+const defaultUploadDir = isTestEnv ? './uploads_test' : './uploads';
+const rawUploadDir = process.env.UPLOAD_DIR || defaultUploadDir;
+const resolvedUploadDir = path.isAbsolute(rawUploadDir)
+  ? rawUploadDir
+  : path.resolve(__dirname, '../../', rawUploadDir);
 
 const env = {
   nodeEnv: process.env.NODE_ENV || 'development',
@@ -76,7 +118,7 @@ const env = {
   },
 
   upload: {
-    dir: process.env.UPLOAD_DIR || './uploads',
+    dir: resolvedUploadDir,
     maxMb: parseInt(process.env.MAX_UPLOAD_MB, 10) || 25,
   },
 

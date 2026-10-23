@@ -10,8 +10,10 @@ export interface ModalProps {
   description?: string;
   children?: React.ReactNode;
   footer?: React.ReactNode;
-  maxWidth?: "sm" | "md" | "lg" | "xl";
+  maxWidth?: "sm" | "md" | "lg" | "xl" | "2xl" | "3xl" | "4xl";
   showCloseButton?: boolean;
+  className?: string;
+  bodyClassName?: string;
 }
 
 export function Modal({
@@ -23,6 +25,8 @@ export function Modal({
   footer,
   maxWidth = "md",
   showCloseButton = true,
+  className,
+  bodyClassName,
 }: ModalProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
 
@@ -55,7 +59,12 @@ export function Modal({
     md: "max-w-md",
     lg: "max-w-lg",
     xl: "max-w-xl",
+    "2xl": "max-w-2xl",
+    "3xl": "max-w-3xl",
+    "4xl": "max-w-4xl",
   };
+
+  const hasHeader = Boolean(title || description || showCloseButton);
 
   return (
     <div
@@ -63,7 +72,7 @@ export function Modal({
       aria-modal="true"
       aria-labelledby={title ? "modal-title" : undefined}
       aria-describedby={description ? "modal-description" : undefined}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
     >
       {/* Backdrop */}
       <div
@@ -76,55 +85,78 @@ export function Modal({
       <div
         ref={dialogRef}
         className={cn(
-          "relative w-full rounded-2xl bg-white p-6 sm:p-8 shadow-2xl border border-gray-100 z-10 animate-scaleIn transition-all",
-          maxWidthStyles[maxWidth]
+          "relative w-full rounded-2xl bg-white shadow-2xl border border-gray-100 z-10 animate-scaleIn transition-all flex flex-col max-h-[calc(100vh-2rem)] sm:max-h-[calc(100vh-3.5rem)] my-auto overflow-hidden",
+          maxWidthStyles[maxWidth],
+          className
         )}
       >
-        {showCloseButton && (
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Tutup dialog"
-            className="absolute top-4 right-4 p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brown transition-colors"
-          >
-            <svg
-              className="w-5 h-5"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth="2"
-                d="M6 18L18 6M6 6l12 12"
-              />
-            </svg>
-          </button>
+        {/* Pinned Header Area */}
+        {hasHeader && (
+          <div className="shrink-0 px-6 pt-5 pb-3 sm:px-8 sm:pt-6 sm:pb-4 relative border-b border-gray-100/80">
+            {showCloseButton && (
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Tutup dialog"
+                className="absolute top-4 right-4 p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brown transition-colors z-20"
+              >
+                <svg
+                  className="w-5 h-5"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth="2"
+                    d="M6 18L18 6M6 6l12 12"
+                  />
+                </svg>
+              </button>
+            )}
+
+            {title && (
+              <h2
+                id="modal-title"
+                className="font-heading font-bold text-lg sm:text-xl text-text-primary text-center tracking-tight mb-1 pr-6 pl-6 sm:pr-8 sm:pl-8"
+              >
+                {title}
+              </h2>
+            )}
+
+            {description && (
+              <p
+                id="modal-description"
+                className="font-sans text-xs sm:text-sm text-text-muted text-center leading-relaxed max-w-xl mx-auto"
+              >
+                {description}
+              </p>
+            )}
+          </div>
         )}
 
-        {title && (
-          <h2
-            id="modal-title"
-            className="font-heading font-bold text-xl text-text-primary text-center tracking-tight mb-2"
+        {/* Scrollable Body Content */}
+        {children && (
+          <div
+            className={cn(
+              "w-full flex-1 overflow-y-auto px-6 sm:px-8 py-4 min-h-0",
+              !hasHeader && "pt-6 sm:pt-8",
+              !footer && "pb-6 sm:pb-8",
+              bodyClassName
+            )}
           >
-            {title}
-          </h2>
+            {children}
+          </div>
         )}
 
-        {description && (
-          <p
-            id="modal-description"
-            className="font-sans text-sm text-text-muted text-center leading-relaxed mb-5"
-          >
-            {description}
-          </p>
+        {/* Pinned Footer Area */}
+        {footer && (
+          <div className="shrink-0 px-6 py-3.5 sm:px-8 sm:py-4 border-t border-gray-100 bg-gray-50/70 rounded-b-2xl w-full flex items-center justify-center gap-3">
+            {footer}
+          </div>
         )}
-
-        {children && <div className="w-full">{children}</div>}
-
-        {footer && <div className="mt-6 w-full flex items-center justify-center gap-3">{footer}</div>}
       </div>
     </div>
   );

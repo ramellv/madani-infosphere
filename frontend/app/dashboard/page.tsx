@@ -497,11 +497,14 @@ export default function DashboardPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
                 {/* 1. What's up Madani */}
-                <div className="bg-white rounded-2xl p-5 border border-border-default/80 shadow-xs relative overflow-hidden flex flex-col justify-between min-h-[120px] transition-all hover:shadow-md">
+                <Link
+                  href="/dashboard/whats-up-madani"
+                  className="bg-white rounded-2xl p-5 border border-border-default/80 shadow-xs relative overflow-hidden flex flex-col justify-between min-h-[120px] transition-all hover:shadow-md hover:border-[#88AE41]/60 group text-left cursor-pointer"
+                >
                   <div className="absolute top-0 left-0 right-0 h-1 bg-[#88AE41]" aria-hidden="true" />
                   <div className="flex items-center justify-between gap-4">
                     <div
-                      className="w-12 h-12 rounded-xl bg-[#88AE41]/15 text-[#366B14] flex items-center justify-center shrink-0"
+                      className="w-12 h-12 rounded-xl bg-[#88AE41]/15 text-[#366B14] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform"
                       aria-hidden="true"
                     >
                       {/* Megaphone / Announce SVG Icon */}
@@ -532,12 +535,12 @@ export default function DashboardPage() {
                   </div>
 
                   <div className="mt-4">
-                    <h3 className="font-heading font-bold text-base text-text-primary leading-tight">
+                    <h3 className="font-heading font-bold text-base text-text-primary group-hover:text-[#366B14] transition-colors leading-tight">
                       What&apos;s up Madani
                     </h3>
-                    <p className="text-xs text-text-muted mt-0.5">Berita & Update</p>
+                    <p className="text-xs text-text-muted mt-0.5">Berita & Notulen Rapat</p>
                   </div>
-                </div>
+                </Link>
 
                 {/* 2. Program */}
                 <Link

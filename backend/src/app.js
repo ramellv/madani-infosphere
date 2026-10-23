@@ -20,6 +20,7 @@ const dashboardRoutes = require('./routes/dashboard.routes');
 const divisionRoutes = require('./routes/division.routes');
 const roleRoutes = require('./routes/role.routes');
 const userRoutes = require('./routes/user.routes');
+const weeklyMeetingRoutes = require('./routes/weekly-meeting.routes');
 const cookieParser = require('./middleware/cookieParser');
 const notFound = require('./middleware/notFound');
 const { errorHandler } = require('./middleware/errorHandler');
@@ -48,6 +49,7 @@ app.use('/api/contact-persons', contactRoutes);
 app.use('/api/divisions', divisionRoutes);
 app.use('/api/roles', roleRoutes);
 app.use('/api/users', userRoutes);
+app.use('/api/weekly-meetings', weeklyMeetingRoutes);
 
 
 // 404 handler for unknown routes (AC-0.4)

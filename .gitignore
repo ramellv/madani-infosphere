@@ -8,6 +8,8 @@ __pycache__/
 !.env.example
 !.env.test.example
 backend/uploads/
+backend/uploads_test/
+uploads_test/
 *.log
 .DS_Store
 .vscode/

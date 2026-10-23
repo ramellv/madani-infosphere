@@ -1,4 +1,4 @@
-﻿-- ============================================================
+-- ============================================================
 -- Madani Infosphere â€” Database Schema
 -- Generated from finalized CDM/PDM (Sept 2026)
 -- Engine: MySQL 8.x, InnoDB, utf8mb4
@@ -194,6 +194,27 @@ CREATE TABLE meeting_photos (
   CONSTRAINT fk_meetingphoto_menyisipk_weeklymeeting
     FOREIGN KEY (meeting_id) REFERENCES weekly_meetings(meeting_id)
     ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB;
+
+-- Weekly Meeting Document (1-to-1 relationship with weekly_meetings)
+CREATE TABLE meeting_documents (
+  document_id INT AUTO_INCREMENT PRIMARY KEY,
+  meeting_id  INT NOT NULL,
+  user_id     INT NOT NULL,
+  file_name   VARCHAR(255) NOT NULL,
+  file_path   VARCHAR(500) NOT NULL,
+  file_type   VARCHAR(100) NOT NULL,
+  file_size   INT UNSIGNED NOT NULL,
+  created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT uq_meetingdocument_meeting
+    UNIQUE (meeting_id),
+  CONSTRAINT fk_meetingdocument_weeklymeeting
+    FOREIGN KEY (meeting_id) REFERENCES weekly_meetings(meeting_id)
+    ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT fk_meetingdocument_user
+    FOREIGN KEY (user_id) REFERENCES users(user_id)
+    ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB;
 
 -- ------------------------------------------------------------
