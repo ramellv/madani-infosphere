@@ -156,15 +156,18 @@ CREATE TABLE document_index (
 -- ------------------------------------------------------------
 
 CREATE TABLE contact_persons (
-  contact_id   INT AUTO_INCREMENT PRIMARY KEY,
-  user_id      INT NOT NULL,
-  name         VARCHAR(255) NOT NULL,
-  organization VARCHAR(255),
-  position     VARCHAR(255),
-  email        VARCHAR(255),
-  phone        VARCHAR(15),
-  created_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  contact_id     INT AUTO_INCREMENT PRIMARY KEY,
+  user_id        INT NOT NULL,
+  name           VARCHAR(255) NOT NULL,
+  organization   VARCHAR(255),
+  position       VARCHAR(255),
+  category       VARCHAR(30),
+  classification VARCHAR(30),
+  email          VARCHAR(255),
+  country        CHAR(2),
+  phone          VARCHAR(16),
+  created_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   CONSTRAINT fk_contactperson_mengelola_user
     FOREIGN KEY (user_id) REFERENCES users(user_id)
     ON DELETE RESTRICT ON UPDATE CASCADE

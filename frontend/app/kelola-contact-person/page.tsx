@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import { useAuth } from "@/lib/auth";
 import {
   ProtectedRoute,
@@ -8,14 +9,14 @@ import {
   PageContainer,
   Footer,
 } from "@/components/layout";
-import { Card, EmptyState, Badge } from "@/components/ui";
+import { ContactDirectory } from "@/components/contacts";
 
 export default function KelolaContactPersonPage() {
   const { user, logout } = useAuth();
 
   return (
     <ProtectedRoute allowedRoles={["Admin"]}>
-      <div className="min-h-screen flex flex-col bg-canvas text-text-primary">
+      <div className="min-h-screen flex flex-col bg-canvas">
         <TopNavbar
           user={
             user
@@ -32,27 +33,33 @@ export default function KelolaContactPersonPage() {
         />
 
         <main className="flex-1 py-8">
-          <PageContainer className="flex flex-col gap-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-border-default/60">
-              <div>
-                <div className="flex items-center gap-2 mb-1">
-                  <Badge variant="admin">ADMINISTRATOR</Badge>
-                </div>
-                <h1 className="font-heading font-bold text-2xl sm:text-3xl text-brown tracking-tight">
-                  Kelola Contact Person
-                </h1>
-                <p className="font-sans text-sm text-text-muted mt-1">
-                  Pengelolaan daftar narahubung dan kontak tim internal Yayasan Madani Berkelanjutan.
-                </p>
-              </div>
-            </div>
+          <PageContainer>
+            {/* Breadcrumb Navigation */}
+            <nav
+              aria-label="Breadcrumb"
+              className="flex items-center gap-2 text-xs text-text-muted mb-6"
+            >
+              <Link
+                href="/dashboard"
+                className="hover:text-primary transition-colors duration-150"
+              >
+                Dashboard
+              </Link>
+              <span>/</span>
+              <Link
+                href="/knowledge-center?tab=kontak"
+                className="hover:text-primary transition-colors duration-150"
+              >
+                Direktori Kontak
+              </Link>
+              <span>/</span>
+              <span className="text-text-primary font-medium" aria-current="page">
+                Kelola Contact Person
+              </span>
+            </nav>
 
-            <Card>
-              <EmptyState
-                title="Modul Kelola Contact Person"
-                description="Fitur manajemen narahubung program dan divisi sedang dalam tahap persiapan modul administrasi."
-              />
-            </Card>
+            {/* Reusable ContactDirectory Component with Standalone Header & Admin Controls */}
+            <ContactDirectory isAdmin={true} showHeader={true} />
           </PageContainer>
         </main>
 

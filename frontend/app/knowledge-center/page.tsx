@@ -18,8 +18,8 @@ import {
   Select,
   Pagination,
   InlineAlert,
-  Modal,
 } from "@/components/ui";
+import { ContactDirectory } from "@/components/contacts";
 import {
   sectionApi,
   categoryApi,
@@ -184,8 +184,8 @@ function KnowledgeCenterContent() {
   const searchParams = useSearchParams();
   const { user, logout } = useAuth();
 
-  const isAdmin = user?.role?.role_id === 1;
-  const isStaff = user?.role?.role_id === 2;
+  const isAdmin = user?.role?.role_id === 1 || user?.role?.role_name?.toUpperCase() === "ADMIN";
+  const isStaff = user?.role?.role_id === 2 || user?.role?.role_name?.toUpperCase() === "STAFF";
 
   const isUserDivision = useCallback(
     (secId: number | undefined) => {
@@ -239,17 +239,7 @@ function KnowledgeCenterContent() {
   const [retryDocCount, setRetryDocCount] = useState<number>(0);
   const [downloadingDocId, setDownloadingDocId] = useState<number | null>(null);
 
-  // Contact Persons State (for Direktori Kontak tab)
-  const [contactSearchInput, setContactSearchInput] = useState("");
-  const [debouncedContactSearch, setDebouncedContactSearch] = useState("");
-  const [contactPage, setContactPage] = useState<number>(1);
-  const [contactPersons, setContactPersons] = useState<ContactPerson[]>([]);
-  const [contactPagination, setContactPagination] = useState<ContactPersonPagination | null>(null);
-  const [isLoadingContacts, setIsLoadingContacts] = useState<boolean>(false);
-  const [contactError, setContactError] = useState<string | null>(null);
-  const [retryContactCount, setRetryContactCount] = useState<number>(0);
-  const [selectedContactForDetail, setSelectedContactForDetail] = useState<ContactPerson | null>(null);
-  const [copyFeedback, setCopyFeedback] = useState<string | null>(null);
+
 
   // Success / Action Alerts
   const [actionSuccess, setActionSuccess] = useState<string | null>(() => {
@@ -277,14 +267,7 @@ function KnowledgeCenterContent() {
     return () => clearTimeout(handler);
   }, [searchInput]);
 
-  // Debounce contact search
-  useEffect(() => {
-    const handler = setTimeout(() => {
-      setDebouncedContactSearch(contactSearchInput.trim());
-      setContactPage(1);
-    }, 350);
-    return () => clearTimeout(handler);
-  }, [contactSearchInput]);
+
 
   // Load master data on mount
   useEffect(() => {
@@ -385,9 +368,6 @@ function KnowledgeCenterContent() {
       setSelectedCategoryId("");
       setSelectedYear("");
       setCurrentPage(1);
-      setContactSearchInput("");
-      setDebouncedContactSearch("");
-      setContactPage(1);
 
       if (!key) {
         router.push("/knowledge-center");
@@ -472,46 +452,7 @@ function KnowledgeCenterContent() {
     retryDocCount,
   ]);
 
-  // Fetch contacts when on Direktori Kontak tab
-  useEffect(() => {
-    if (activeTabKey !== "kontak") {
-      return;
-    }
 
-    let isMounted = true;
-
-    async function fetchContacts() {
-      try {
-        setIsLoadingContacts(true);
-        setContactError(null);
-
-        const res = await contactPersonApi.getContactPersons({
-          search: debouncedContactSearch || undefined,
-          page: contactPage,
-          limit: 9,
-        });
-
-        if (!isMounted) return;
-        setContactPersons(res.items);
-        setContactPagination(res.pagination);
-      } catch (err) {
-        if (!isMounted) return;
-        setContactError(
-          err instanceof ApiClientError
-            ? err.message
-            : "Gagal memuat data kontak."
-        );
-      } finally {
-        if (isMounted) setIsLoadingContacts(false);
-      }
-    }
-
-    fetchContacts();
-
-    return () => {
-      isMounted = false;
-    };
-  }, [activeTabKey, debouncedContactSearch, contactPage, retryContactCount]);
 
   // Permissions logic
   const canUploadToCurrentSection = useMemo(() => {
@@ -550,13 +491,6 @@ function KnowledgeCenterContent() {
     } finally {
       setDownloadingDocId(null);
     }
-  };
-
-  // Copy to clipboard helper
-  const handleCopyText = (text: string, label: string) => {
-    navigator.clipboard.writeText(text);
-    setCopyFeedback(`${label} disalin ke clipboard!`);
-    setTimeout(() => setCopyFeedback(null), 2500);
   };
 
   const filterYears = useMemo(() => getFilterYears(), []);
@@ -1503,345 +1437,17 @@ function KnowledgeCenterContent() {
             )}
 
             {/* ============================================================== */}
-            {/* VIEW MODE 2B: DIREKTORI KONTAK TAB (READ-ONLY)                */}
+            {/* VIEW MODE 2B: DIREKTORI KONTAK TAB                            */}
             {/* ============================================================== */}
             {activeTabKey === "kontak" && (
-              <div className="flex flex-col gap-6">
-                {/* Search Bar for Contacts */}
-                <div className="bg-white rounded-2xl p-4 sm:p-5 border border-border-default/80 shadow-xs flex flex-col md:flex-row items-stretch md:items-center gap-3">
-                  <div className="flex-1">
-                    <TextField
-                      id="contact-search-input"
-                      placeholder="Cari kontak berdasarkan nama, organisasi, jabatan, atau email..."
-                      value={contactSearchInput}
-                      onChange={(e) => setContactSearchInput(e.target.value)}
-                      leftIcon={
-                        <svg className="w-4 h-4 text-text-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                        </svg>
-                      }
-                      rightIcon={
-                        contactSearchInput ? (
-                          <button
-                            type="button"
-                            onClick={() => setContactSearchInput("")}
-                            className="text-text-muted hover:text-text-primary p-1 cursor-pointer"
-                            aria-label="Bersihkan pencarian"
-                          >
-                            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
-                            </svg>
-                          </button>
-                        ) : undefined
-                      }
-                    />
-                  </div>
-
-                  {debouncedContactSearch && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => {
-                        setContactSearchInput("");
-                        setDebouncedContactSearch("");
-                        setContactPage(1);
-                      }}
-                      className="text-xs text-text-muted hover:text-text-primary whitespace-nowrap self-end md:self-center"
-                    >
-                      Reset Pencarian
-                    </Button>
-                  )}
-                </div>
-
-                {/* Contacts Error Banner */}
-                {contactError && (
-                  <InlineAlert
-                    variant="error"
-                    title="Gagal Memuat Kontak"
-                    onClose={() => setContactError(null)}
-                  >
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mt-1">
-                      <span>{contactError}</span>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={isLoadingContacts}
-                        onClick={() => setRetryContactCount((prev) => prev + 1)}
-                      >
-                        Coba Lagi
-                      </Button>
-                    </div>
-                  </InlineAlert>
-                )}
-
-                {/* Copy Feedback Toast */}
-                {copyFeedback && (
-                  <InlineAlert variant="success" title="Tersalin">
-                    {copyFeedback}
-                  </InlineAlert>
-                )}
-
-                {/* Contact Cards Grid */}
-                {isLoadingContacts ? (
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                    {[1, 2, 3, 4, 5, 6].map((i) => (
-                      <div
-                        key={i}
-                        className="bg-white rounded-2xl p-6 border border-border-default/80 shadow-xs animate-pulse flex flex-col justify-between min-h-[220px]"
-                      >
-                        <div>
-                          <div className="w-10 h-10 rounded-full bg-gray-200 mb-3" />
-                          <div className="h-5 w-3/4 bg-gray-200 rounded mb-2" />
-                          <div className="h-4 w-1/2 bg-gray-200 rounded mb-4" />
-                          <div className="h-4 w-full bg-gray-200 rounded mb-2" />
-                        </div>
-                        <div className="h-8 bg-gray-200 rounded mt-4" />
-                      </div>
-                    ))}
-                  </div>
-                ) : contactPersons.length === 0 ? (
-                  <Card className="p-8 sm:p-12 text-center">
-                    <EmptyState
-                      title="Kontak Tidak Ditemukan"
-                      description={
-                        debouncedContactSearch
-                          ? `Tidak ada kontak yang cocok dengan kata kunci "${debouncedContactSearch}".`
-                          : "Saat ini belum ada data kontak dalam direktori."
-                      }
-                      action={
-                        debouncedContactSearch ? (
-                          <Button
-                            variant="primary"
-                            size="sm"
-                            onClick={() => {
-                              setContactSearchInput("");
-                              setDebouncedContactSearch("");
-                              setContactPage(1);
-                            }}
-                          >
-                            Reset Pencarian
-                          </Button>
-                        ) : undefined
-                      }
-                    />
-                  </Card>
-                ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                    {contactPersons.map((contact) => {
-                      const initial = contact.name.charAt(0).toUpperCase();
-
-                      return (
-                        <div
-                          key={contact.contact_id}
-                          className="bg-white rounded-2xl p-6 border border-border-default/80 shadow-xs hover:shadow-md hover:border-[#1B4D3E]/40 transition-all duration-200 flex flex-col justify-between"
-                        >
-                          <div>
-                            {/* Avatar & Name */}
-                            <div className="flex items-start gap-3.5 mb-4">
-                              <div className="w-12 h-12 rounded-xl bg-[#E0F2F1] text-[#004D40] flex items-center justify-center font-heading font-bold text-lg shrink-0">
-                                {initial}
-                              </div>
-                              <div className="min-w-0">
-                                <h2 className="font-heading font-bold text-base text-text-primary leading-tight truncate">
-                                  {contact.name}
-                                </h2>
-                                <p className="text-xs font-semibold text-primary-dark mt-0.5 truncate">
-                                  {contact.position || "Staff / Peneliti"}
-                                </p>
-                                <p className="text-xs text-text-muted truncate mt-0.5">
-                                  {contact.organization || "Yayasan Madani Berkelanjutan"}
-                                </p>
-                              </div>
-                            </div>
-
-                            {/* Contact Details List */}
-                            <div className="flex flex-col gap-2 py-3 border-y border-border-default/60 text-xs">
-                              {contact.email ? (
-                                <div className="flex items-center justify-between gap-2 min-w-0">
-                                  <div className="flex items-center gap-2 truncate text-text-muted">
-                                    <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-                                    </svg>
-                                    <a
-                                      href={`mailto:${contact.email}`}
-                                      className="hover:underline text-text-primary truncate"
-                                      title={contact.email}
-                                    >
-                                      {contact.email}
-                                    </a>
-                                  </div>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleCopyText(contact.email!, "Email")}
-                                    className="text-text-muted hover:text-text-primary p-0.5 cursor-pointer"
-                                    title="Salin Email"
-                                  >
-                                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
-                                    </svg>
-                                  </button>
-                                </div>
-                              ) : (
-                                <span className="text-text-muted italic text-[11px]">Email tidak tercatat</span>
-                              )}
-
-                              {contact.phone ? (
-                                <div className="flex items-center justify-between gap-2 min-w-0">
-                                  <div className="flex items-center gap-2 truncate text-text-muted">
-                                    <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
-                                    </svg>
-                                    <a
-                                      href={`tel:${contact.phone}`}
-                                      className="hover:underline text-text-primary truncate"
-                                      title={contact.phone}
-                                    >
-                                      {contact.phone}
-                                    </a>
-                                  </div>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleCopyText(contact.phone!, "Nomor Telepon")}
-                                    className="text-text-muted hover:text-text-primary p-0.5 cursor-pointer"
-                                    title="Salin Nomor Telepon"
-                                  >
-                                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
-                                    </svg>
-                                  </button>
-                                </div>
-                              ) : (
-                                <span className="text-text-muted italic text-[11px]">Nomor kontak tidak tercatat</span>
-                              )}
-                            </div>
-                          </div>
-
-                          {/* Action Button: Detail Modal */}
-                          <div className="pt-4 mt-2">
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              className="w-full text-xs font-semibold"
-                              onClick={() => setSelectedContactForDetail(contact)}
-                            >
-                              Lihat Detail Kontak
-                            </Button>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-
-                {/* Contacts Pagination */}
-                {contactPagination && contactPagination.total_pages > 1 && (
-                  <div className="mt-4 flex justify-center">
-                    <Pagination
-                      page={contactPagination.page}
-                      totalPages={contactPagination.total_pages}
-                      onPageChange={(p) => setContactPage(p)}
-                    />
-                  </div>
-                )}
-              </div>
+              <ContactDirectory
+                isAdmin={isAdmin}
+                onStatsUpdate={(total) => setContactTotalCount(total)}
+              />
             )}
           </PageContainer>
         </main>
 
-        {/* Contact Person Detail Modal (Read-Only) */}
-        <Modal
-          isOpen={Boolean(selectedContactForDetail)}
-          onClose={() => setSelectedContactForDetail(null)}
-          title="Detail Kontak Person"
-          maxWidth="md"
-          footer={
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setSelectedContactForDetail(null)}
-            >
-              Tutup
-            </Button>
-          }
-        >
-          {selectedContactForDetail && (
-            <div className="flex flex-col gap-5 py-2">
-              {/* Header Profile Box */}
-              <div className="flex items-center gap-4 p-4 rounded-xl bg-[#E0F2F1]/50 border border-[#B2DFDB]">
-                <div className="w-14 h-14 rounded-xl bg-[#004D40] text-white flex items-center justify-center font-heading font-bold text-2xl shrink-0">
-                  {selectedContactForDetail.name.charAt(0).toUpperCase()}
-                </div>
-                <div className="min-w-0">
-                  <h3 className="font-heading font-bold text-lg text-text-primary leading-snug">
-                    {selectedContactForDetail.name}
-                  </h3>
-                  <p className="text-sm font-semibold text-primary-dark">
-                    {selectedContactForDetail.position || "Posisi / Jabatan Tidak Ditentukan"}
-                  </p>
-                  <p className="text-xs text-text-muted">
-                    {selectedContactForDetail.organization || "Yayasan Madani Berkelanjutan"}
-                  </p>
-                </div>
-              </div>
-
-              {/* Contact Information Details */}
-              <div className="flex flex-col gap-3 text-sm">
-                <div className="flex flex-col gap-1 p-3 rounded-lg border border-border-default/70">
-                  <span className="text-xs font-semibold text-text-muted uppercase tracking-wider">
-                    Alamat Email
-                  </span>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium text-text-primary">
-                      {selectedContactForDetail.email || "-"}
-                    </span>
-                    {selectedContactForDetail.email && (
-                      <button
-                        type="button"
-                        onClick={() => handleCopyText(selectedContactForDetail.email!, "Email")}
-                        className="text-xs text-primary-dark font-medium hover:underline flex items-center gap-1 cursor-pointer"
-                      >
-                        Salin Email
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex flex-col gap-1 p-3 rounded-lg border border-border-default/70">
-                  <span className="text-xs font-semibold text-text-muted uppercase tracking-wider">
-                    Nomor Telepon / WhatsApp
-                  </span>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium text-text-primary">
-                      {selectedContactForDetail.phone || "-"}
-                    </span>
-                    {selectedContactForDetail.phone && (
-                      <button
-                        type="button"
-                        onClick={() => handleCopyText(selectedContactForDetail.phone!, "Nomor Telepon")}
-                        className="text-xs text-primary-dark font-medium hover:underline flex items-center gap-1 cursor-pointer"
-                      >
-                        Salin Nomor
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex flex-col gap-1 p-3 rounded-lg border border-border-default/70">
-                  <span className="text-xs font-semibold text-text-muted uppercase tracking-wider">
-                    Organisasi / Lembaga
-                  </span>
-                  <span className="font-medium text-text-primary">
-                    {selectedContactForDetail.organization || "-"}
-                  </span>
-                </div>
-              </div>
-
-              <div className="text-xs text-text-muted italic bg-gray-50 p-3 rounded-lg border border-gray-200/60">
-                Direktori kontak ini bersifat hanya-baca. Untuk memperbarui informasi kontak resmi, hubungi Administrator Sistem.
-              </div>
-            </div>
-          )}
-        </Modal>
 
         <Footer />
       </div>

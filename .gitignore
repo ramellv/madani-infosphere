@@ -13,3 +13,6 @@ uploads_test/
 *.log
 .DS_Store
 .vscode/
+backend/backups/
+backup_*.sql
+*.sql.bak

@@ -23,6 +23,10 @@ import type {
   DocumentModule,
   ContactPerson,
   ContactPersonListResponse,
+  ContactReferenceData,
+  ContactPersonCreatePayload,
+  ContactPersonUpdatePayload,
+  ContactPersonDeleteResponse,
   DashboardStats,
   DashboardRecentDocumentsResponse,
   SystemUser,
@@ -551,19 +555,29 @@ export const searchApi = {
 };
 
 /**
- * Contact Persons API methods (Module 4 / Read-Only)
+ * Contact Persons API methods (Module 8: Contact Person Directory & CRUD)
  */
 export const contactPersonApi = {
   /**
    * GET /api/contact-persons
+   * Retrieves paginated contact persons with optional keyword search and category filter.
    */
   async getContactPersons(
-    params: { search?: string; q?: string; page?: number; limit?: number } = {}
+    params: {
+      search?: string;
+      q?: string;
+      category?: string;
+      page?: number;
+      limit?: number;
+    } = {}
   ): Promise<ContactPersonListResponse> {
     const query = new URLSearchParams();
     const searchVal = params.search || params.q;
     if (searchVal && searchVal.trim() !== "") {
       query.set("search", searchVal.trim());
+    }
+    if (params.category && params.category.trim() !== "") {
+      query.set("category", params.category.trim());
     }
     if (params.page !== undefined && params.page !== null) {
       query.set("page", String(params.page));
@@ -578,10 +592,56 @@ export const contactPersonApi = {
   },
 
   /**
+   * GET /api/contact-persons/reference-data
+   * Retrieves official categories and ISO 3166-1 alpha-2 country reference list.
+   */
+  async getContactReferenceData(): Promise<ContactReferenceData> {
+    return apiRequest<ContactReferenceData>("/api/contact-persons/reference-data", {
+      method: "GET",
+    });
+  },
+
+  /**
    * GET /api/contact-persons/:id
+   * Retrieves single contact person detail by ID.
    */
   async getContactPersonById(id: number): Promise<ContactPerson> {
     return apiRequest<ContactPerson>(`/api/contact-persons/${id}`, { method: "GET" });
+  },
+
+  /**
+   * POST /api/contact-persons
+   * Creates a new contact person (Admin only).
+   */
+  async createContactPerson(payload: ContactPersonCreatePayload): Promise<ContactPerson> {
+    return apiRequest<ContactPerson>("/api/contact-persons", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  /**
+   * PUT /api/contact-persons/:id
+   * Updates an existing contact person (Admin only).
+   */
+  async updateContactPerson(
+    id: number,
+    payload: ContactPersonUpdatePayload
+  ): Promise<ContactPerson> {
+    return apiRequest<ContactPerson>(`/api/contact-persons/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  /**
+   * DELETE /api/contact-persons/:id
+   * Deletes a contact person by ID (Admin only).
+   */
+  async deleteContactPerson(id: number): Promise<ContactPersonDeleteResponse> {
+    return apiRequest<ContactPersonDeleteResponse>(`/api/contact-persons/${id}`, {
+      method: "DELETE",
+    });
   },
 };
 

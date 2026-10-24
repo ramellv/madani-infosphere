@@ -152,15 +152,25 @@ export interface DocumentDeleteResponse {
   message: string;
 }
 
+export interface ContactPersonCreator {
+  user_id: number;
+  full_name: string | null;
+}
+
 export interface ContactPerson {
   contact_id: number;
+  user_id?: number;
   name: string;
   organization: string | null;
   position: string | null;
+  category?: string | null;
+  classification?: string | null;
   email: string | null;
+  country?: string | null;
   phone: string | null;
   created_at: string;
   updated_at: string;
+  creator?: ContactPersonCreator | null;
 }
 
 export interface ContactPersonPagination {
@@ -173,6 +183,43 @@ export interface ContactPersonPagination {
 export interface ContactPersonListResponse {
   items: ContactPerson[];
   pagination: ContactPersonPagination;
+}
+
+export interface ContactReferenceCountry {
+  code: string;
+  name: string;
+}
+
+export interface ContactReferenceData {
+  categories: string[];
+  countries: ContactReferenceCountry[];
+}
+
+export interface ContactPersonCreatePayload {
+  name: string;
+  category: string;
+  organization: string;
+  position: string;
+  classification: string;
+  email: string;
+  country: string;
+  phone?: string | null;
+}
+
+export interface ContactPersonUpdatePayload {
+  name?: string;
+  category?: string | null;
+  organization?: string | null;
+  position?: string | null;
+  classification?: string | null;
+  email?: string | null;
+  country?: string | null;
+  phone?: string | null;
+}
+
+export interface ContactPersonDeleteResponse {
+  message: string;
+  contact_id: number;
 }
 
 export interface DashboardStats {

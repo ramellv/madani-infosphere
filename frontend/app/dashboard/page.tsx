@@ -54,6 +54,8 @@ export default function DashboardPage() {
   const { user, logout } = useAuth();
   const router = useRouter();
 
+  const isAdmin = user?.role?.role_id === 1 || user?.role?.role_name?.toUpperCase() === "ADMIN";
+
   // Search state
   const [searchInput, setSearchInput] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
@@ -635,11 +637,14 @@ export default function DashboardPage() {
                 </Link>
 
                 {/* 4. Direktori Kontak */}
-                <div className="bg-white rounded-2xl p-5 border border-border-default/80 shadow-xs relative overflow-hidden flex flex-col justify-between min-h-[120px] transition-all hover:shadow-md">
+                <Link
+                  href="/knowledge-center?tab=kontak"
+                  className="bg-white rounded-2xl p-5 border border-border-default/80 shadow-xs relative overflow-hidden flex flex-col justify-between min-h-[120px] transition-all hover:shadow-md hover:border-[#805534]/50 group text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#805534]"
+                >
                   <div className="absolute top-0 left-0 right-0 h-1 bg-[#805534]" aria-hidden="true" />
                   <div className="flex items-center justify-between gap-4">
                     <div
-                      className="w-12 h-12 rounded-xl bg-[#805534]/15 text-[#805534] flex items-center justify-center shrink-0"
+                      className="w-12 h-12 rounded-xl bg-[#805534]/15 text-[#805534] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform"
                       aria-hidden="true"
                     >
                       {/* Identification / Contact Card SVG Icon */}
@@ -670,12 +675,12 @@ export default function DashboardPage() {
                   </div>
 
                   <div className="mt-4">
-                    <h3 className="font-heading font-bold text-base text-text-primary leading-tight">
+                    <h3 className="font-heading font-bold text-base text-text-primary group-hover:text-[#805534] transition-colors leading-tight">
                       Direktori Kontak
                     </h3>
                     <p className="text-xs text-text-muted mt-0.5">Mitra & Staf</p>
                   </div>
-                </div>
+                </Link>
               </div>
             </section>
 
