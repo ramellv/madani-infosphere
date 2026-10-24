@@ -72,8 +72,14 @@ async function findAll({
   page = 1,
   limit = 10,
 }) {
-  const conditions = ['d.module = ?'];
-  const params = [moduleName];
+  const conditions = [];
+  const params = [];
+
+  // Filter by module if specified and not 'all' / null
+  if (moduleName && moduleName !== 'all') {
+    conditions.push('d.module = ?');
+    params.push(moduleName);
+  }
 
   if (sectionId !== undefined && sectionId !== null) {
     conditions.push('d.section_id = ?');
@@ -91,17 +97,18 @@ async function findAll({
   }
 
   if (search && search.trim() !== '') {
-    conditions.push('d.title LIKE ?');
-    params.push(`%${search.trim()}%`);
+    conditions.push('(d.title LIKE ? OR d.description LIKE ?)');
+    const term = `%${search.trim()}%`;
+    params.push(term, term);
   }
 
-  const whereClause = conditions.join(' AND ');
+  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
   // 1. Count query
   const countQuery = `
     SELECT COUNT(*) AS total
     FROM documents d
-    WHERE ${whereClause}
+    ${whereClause}
   `;
   const [countResult] = await pool.query(countQuery, params);
   const totalItems = Number(countResult[0]?.total || 0);
@@ -139,7 +146,7 @@ async function findAll({
     JOIN categories c ON d.category_id = c.category_id
     JOIN users u ON d.user_id = u.user_id
     JOIN divisions dv ON u.division_id = dv.division_id
-    WHERE ${whereClause}
+    ${whereClause}
     ORDER BY d.created_at DESC, d.document_id DESC
     LIMIT ? OFFSET ?
   `;

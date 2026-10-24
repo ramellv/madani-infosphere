@@ -25,7 +25,6 @@ export interface TopNavbarProps {
   user?: UserProfileSummary | null;
   navItems?: NavItem[];
   onLogoutClick?: () => void;
-  onSearchClick?: () => void;
   className?: string;
 }
 
@@ -33,7 +32,6 @@ export function TopNavbar({
   user,
   navItems = DEFAULT_NAV_ITEMS,
   onLogoutClick,
-  onSearchClick,
   className,
 }: TopNavbarProps) {
   const pathname = usePathname();
@@ -104,32 +102,6 @@ export function TopNavbar({
 
           {/* Right: Actions & User Avatar */}
           <div className="flex items-center gap-3">
-            {/* Quick Search Trigger */}
-            {onSearchClick && (
-              <button
-                type="button"
-                onClick={onSearchClick}
-                aria-label="Cari dokumen atau informasi"
-                className="hidden sm:flex items-center gap-2 h-9 px-3 text-xs text-text-muted bg-gray-50 hover:bg-gray-100 border border-border-default rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brown"
-              >
-                <svg
-                  className="w-3.5 h-3.5 text-text-muted"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                  aria-hidden="true"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="2"
-                    d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
-                  />
-                </svg>
-                <span>Cari informasi...</span>
-              </button>
-            )}
-
             {/* User Profile Avatar / Menu Trigger */}
             {user ? (
               <div className="relative">

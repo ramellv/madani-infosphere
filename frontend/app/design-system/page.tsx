@@ -37,7 +37,6 @@ export default function DesignSystemShowcasePage() {
       {/* 1. Top Navbar */}
       <TopNavbar
         user={sampleUser}
-        onSearchClick={() => alert("Search clicked (UI Showcase)")}
         onLogoutClick={() => setIsLogoutModalOpen(true)}
       />
 

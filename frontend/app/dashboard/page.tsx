@@ -303,7 +303,10 @@ export default function DashboardPage() {
                     id="dashboard-module-filter"
                     label="Modul Dokumen"
                     value={selectedModule}
-                    onChange={(e) => setSelectedModule(e.target.value as DocumentModule | "")}
+                    onChange={(e) => {
+                      setSelectedModule(e.target.value as DocumentModule | "");
+                      setCurrentPage(1);
+                    }}
                     options={[
                       { value: "", label: "Semua Modul" },
                       { value: "program", label: "Program" },
@@ -328,9 +331,9 @@ export default function DashboardPage() {
                     type="button"
                     onClick={() => {
                       setSearchInput(pill.query);
-                      if (pill.module) {
-                        setSelectedModule(pill.module);
-                      }
+                      setDebouncedSearch(pill.query.trim());
+                      setSelectedModule(pill.module || "");
+                      setCurrentPage(1);
                     }}
                     className="inline-flex items-center px-3 py-1 rounded-full bg-[#E4FFD2]/60 hover:bg-[#E4FFD2] text-[#366B14] font-medium border border-[#88AE41]/30 transition-colors cursor-pointer"
                   >

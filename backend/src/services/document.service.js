@@ -692,7 +692,19 @@ async function searchDocuments(params) {
     };
   }
 
-  const moduleName = params.module || undefined;
+  let moduleName = undefined;
+  if (params.module && String(params.module).trim() !== '') {
+    const rawModule = String(params.module).trim();
+    if (!ALLOWED_MODULES.includes(rawModule) && rawModule !== 'all') {
+      throw new AppError('VALIDATION_ERROR', 400, 'Modul dokumen tidak valid.', [
+        { field: 'module', message: 'Modul dokumen tidak valid.' },
+      ]);
+    }
+    if (rawModule !== 'all') {
+      moduleName = rawModule;
+    }
+  }
+
   const page = Math.max(1, parseInt(params.page, 10) || 1);
   const rawLimit = parseInt(params.limit, 10) || 10;
   const limit = Math.min(Math.max(1, rawLimit), MAX_PAGINATION_LIMIT);
@@ -708,7 +720,7 @@ async function searchDocuments(params) {
     : undefined;
 
   const result = await searchService.searchDocuments({
-    query,
+    query: String(query).trim(),
     module: moduleName,
     sectionId,
     categoryId,
@@ -721,16 +733,30 @@ async function searchDocuments(params) {
     return result;
   }
 
-  // Graceful fallback to SQL metadata search if search service is unreachable
-  return getDocuments({
-    module: moduleName,
-    section_id: sectionId,
-    category_id: categoryId,
+  // Graceful fallback to SQL metadata search if search service is unreachable.
+  // When moduleName is undefined (global search), pass null so findAll searches across all modules.
+  const repoModule = moduleName !== undefined ? moduleName : null;
+  const { items, totalItems } = await documentRepository.findAll({
+    module: repoModule,
+    sectionId,
+    categoryId,
     year,
-    search: query,
+    search: String(query).trim(),
     page,
     limit,
   });
+
+  const totalPages = Math.ceil(totalItems / limit) || 1;
+
+  return {
+    items,
+    pagination: {
+      page,
+      limit,
+      total_items: totalItems,
+      total_pages: totalPages,
+    },
+  };
 }
 
 /**
