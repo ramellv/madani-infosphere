@@ -5,7 +5,11 @@
  * HTTP controllers for documents endpoints (Module 2).
  */
 
+const path = require('path');
 const documentService = require('../services/document.service');
+const searchService = require('../services/search.service');
+const { AppError } = require('../middleware/errorHandler');
+
 
 /**
  * GET /api/documents
@@ -171,6 +175,178 @@ async function reindexCorpus(req, res, next) {
   }
 }
 
+/**
+ * POST /api/documents/suggest-description
+ * On-demand description suggestion endpoint via extractive summarization (Module 10).
+ * Validates file buffer in memory, checks extension, MIME, signature, and queries search service.
+ * Does NOT persist document in database or trigger indexing.
+ */
+async function suggestDescription(req, res, next) {
+  try {
+    if (!req.file || !req.file.buffer) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        400,
+        'Berkas wajib diunggah untuk pembuatan saran deskripsi.',
+        [{ field: 'file', message: 'Berkas tidak ditemukan dalam permintaan.' }]
+      );
+    }
+
+    if (req.file.size === 0 || req.file.buffer.length === 0) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        400,
+        'Berkas yang diunggah kosong (0 byte).',
+        [{ field: 'file', message: 'Ukuran berkas tidak boleh 0 byte.' }]
+      );
+    }
+
+    const MAX_SIZE_BYTES = 25 * 1024 * 1024; // 25 MB
+    if (req.file.size > MAX_SIZE_BYTES || req.file.buffer.length > MAX_SIZE_BYTES) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        400,
+        'Ukuran berkas melebihi batas maksimum 25 MB.',
+        [{ field: 'file', message: 'Ukuran berkas maksimal adalah 25 MB.' }]
+      );
+    }
+
+    const ext = path.extname(req.file.originalname || '').toLowerCase();
+    const ALLOWED_SUMMARIZE_EXTENSIONS = ['.pdf', '.docx', '.csv'];
+    if (!ALLOWED_SUMMARIZE_EXTENSIONS.includes(ext)) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        400,
+        'Format berkas tidak didukung untuk saran deskripsi. Format yang didukung: PDF, DOCX, CSV.',
+        [{ field: 'file', message: `Ekstensi '${ext}' tidak didukung.` }]
+      );
+    }
+
+    const mime = (req.file.mimetype || '').toLowerCase();
+    const ALLOWED_MIME_MAP = {
+      '.pdf': [
+        'application/pdf',
+        'application/x-pdf',
+        'application/acrobat',
+        'applications/vnd.pdf',
+        'text/pdf',
+        'application/octet-stream',
+      ],
+      '.docx': [
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'application/zip',
+        'application/x-zip-compressed',
+        'application/msword',
+        'application/octet-stream',
+      ],
+      '.csv': [
+        'text/csv',
+        'application/csv',
+        'text/plain',
+        'application/vnd.ms-excel',
+        'text/comma-separated-values',
+        'text/x-csv',
+        'application/x-csv',
+        'application/octet-stream',
+      ],
+    };
+
+    const allowedMimes = ALLOWED_MIME_MAP[ext] || [];
+    if (mime && allowedMimes.length > 0 && !allowedMimes.includes(mime)) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        400,
+        `MIME type '${mime}' tidak sesuai dengan ekstensi berkas '${ext}'.`,
+        [{ field: 'file', message: `Tipe MIME '${mime}' tidak valid untuk berkas ${ext}.` }]
+      );
+    }
+
+    // File signature & structural content anti-spoofing check
+    const buffer = req.file.buffer;
+    let isSignatureValid = false;
+
+    if (ext === '.pdf') {
+      // Per ISO 32000-1 § 7.5.2, %PDF- token can appear anywhere in the first 1024 bytes
+      const header = buffer.subarray(0, Math.min(1024, buffer.length)).toString('latin1');
+      isSignatureValid = header.includes('%PDF-');
+    } else if (ext === '.docx') {
+      // Must be a valid PK ZIP container (0x50, 0x4b, 0x03, 0x04) AND contain OpenXML markers
+      const isZip =
+        buffer.length >= 4 &&
+        buffer[0] === 0x50 &&
+        buffer[1] === 0x4b &&
+        buffer[2] === 0x03 &&
+        buffer[3] === 0x04;
+      const hasOpenXmlMarkers =
+        buffer.includes(Buffer.from('[Content_Types].xml')) ||
+        buffer.includes(Buffer.from('word/'));
+      isSignatureValid = isZip && hasOpenXmlMarkers;
+    } else if (ext === '.csv') {
+      // 1. Check for UTF-16 BOM (unsupported by Python text extractor)
+      if (buffer.length >= 2) {
+        const isUtf16Le = buffer[0] === 0xff && buffer[1] === 0xfe;
+        const isUtf16Be = buffer[0] === 0xfe && buffer[1] === 0xff;
+        if (isUtf16Le || isUtf16Be) {
+          throw new AppError(
+            'VALIDATION_ERROR',
+            400,
+            'Berkas CSV menggunakan encoding UTF-16 yang tidak didukung. Harap simpan berkas dengan encoding UTF-8.',
+            [{ field: 'file', message: 'Encoding UTF-16 tidak didukung untuk ekstraksi teks CSV.' }]
+          );
+        }
+      }
+
+      // 2. Skip UTF-8 BOM (0xEF, 0xBB, 0xBF) if present
+      let offset = 0;
+      if (buffer.length >= 3 && buffer[0] === 0xef && buffer[1] === 0xbb && buffer[2] === 0xbf) {
+        offset = 3;
+      }
+
+      // 3. Inspect sample for binary null-byte indicator (text files must not contain 0x00)
+      const sample = buffer.subarray(offset, Math.min(offset + 1024, buffer.length));
+      let hasNullByte = false;
+      for (let i = 0; i < sample.length; i++) {
+        if (sample[i] === 0x00) {
+          hasNullByte = true;
+          break;
+        }
+      }
+      isSignatureValid = !hasNullByte;
+    }
+
+    if (!isSignatureValid) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        400,
+        'Konten berkas tidak sesuai dengan tipe berkas yang dinyatakan (magic bytes atau struktur berkas tidak valid).',
+        [{ field: 'file', message: 'Tanda tangan atau struktur berkas tidak sesuai dengan ekstensi yang diberikan.' }]
+      );
+    }
+
+    let result;
+    try {
+      result = await searchService.summarizeFile({
+        fileBuffer: req.file.buffer,
+        originalname: req.file.originalname,
+        mimetype: req.file.mimetype,
+      });
+    } catch (err) {
+      console.warn('[DOCUMENT_CONTROLLER] Summarize service error:', err.message);
+      throw new AppError(
+        'SERVICE_UNAVAILABLE',
+        503,
+        'Layanan ringkasan otomatis sedang tidak tersedia. Anda tetap dapat mengisi deskripsi secara manual.'
+      );
+    }
+
+    return res.status(200).json({
+      data: result,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   getDocuments,
   searchDocuments,
@@ -181,4 +357,5 @@ module.exports = {
   updateDocument,
   deleteDocument,
   reindexDocument,
+  suggestDescription,
 };

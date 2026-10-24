@@ -28,9 +28,14 @@ const { errorHandler } = require('./middleware/errorHandler');
 const app = express();
 
 // Global middleware
+const allowedOrigins = [env.corsOrigin];
+if (process.env.NODE_ENV !== 'production' && !allowedOrigins.includes('http://127.0.0.1:3000')) {
+  allowedOrigins.push('http://127.0.0.1:3000');
+}
+
 app.use(
   cors({
-    origin: env.corsOrigin,
+    origin: allowedOrigins.length === 1 ? allowedOrigins[0] : allowedOrigins,
     credentials: true,
   })
 );

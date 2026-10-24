@@ -7,6 +7,7 @@ import {
   Select,
   Button,
   InlineAlert,
+  ConfirmDialog,
 } from "@/components/ui";
 import {
   sectionApi,
@@ -121,6 +122,16 @@ export function DocumentForm({
   const [serverError, setServerError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Auto-description suggestion state (Module 10)
+  const [isSuggesting, setIsSuggesting] = useState(false);
+  const [suggestionAlert, setSuggestionAlert] = useState<{
+    variant: "success" | "warning" | "info" | "error";
+    message: string;
+  } | null>(null);
+  const [isConfirmOverwriteOpen, setIsConfirmOverwriteOpen] = useState(false);
+  const [pendingSummary, setPendingSummary] = useState<string | null>(null);
+
+
   // Load master data (sections, categories, tags)
   useEffect(() => {
     let isMounted = true;
@@ -224,6 +235,113 @@ export function DocumentForm({
     setIsDragging(false);
     if (e.dataTransfer.files && e.dataTransfer.files[0]) {
       validateAndSetFile(e.dataTransfer.files[0]);
+    }
+  };
+
+  // Auto-description suggestion handler (Module 10)
+  const handleSuggestDescription = async () => {
+    // 1. Check if file is selected
+    if (!file) {
+      setSuggestionAlert({
+        variant: "warning",
+        message: "Pilih berkas dokumen (PDF, DOCX, atau CSV) terlebih dahulu untuk membuat saran deskripsi otomatis.",
+      });
+      return;
+    }
+
+    // 2. Format validation: only PDF, DOCX, CSV supported for auto-summary
+    const ext = "." + (file.name.split(".").pop() || "").toLowerCase();
+    const SUPPORTED_SUGGEST_EXTENSIONS = [".pdf", ".docx", ".csv"];
+    if (!SUPPORTED_SUGGEST_EXTENSIONS.includes(ext)) {
+      setSuggestionAlert({
+        variant: "warning",
+        message: `Fitur saran deskripsi otomatis saat ini hanya mendukung format PDF, DOCX, dan CSV. Berkas '${ext}' tetap dapat diunggah, silakan isi deskripsi secara manual.`,
+      });
+      return;
+    }
+
+    // 3. Size check (25 MB)
+    if (file.size > MAX_FILE_SIZE_BYTES) {
+      setSuggestionAlert({
+        variant: "warning",
+        message: `Ukuran berkas melebihi batas maksimal 25 MB (${formatFileSize(file.size)}). Silakan pilih berkas yang lebih kecil.`,
+      });
+      return;
+    }
+
+    try {
+      setIsSuggesting(true);
+      setSuggestionAlert(null);
+
+      const res = await documentApi.suggestDescription(file);
+
+      if (res.status === "success" && res.summary && res.summary.trim()) {
+        const generatedSummary = res.summary.trim();
+        if (description.trim() && description.trim() !== generatedSummary) {
+          setPendingSummary(generatedSummary);
+          setIsConfirmOverwriteOpen(true);
+        } else {
+          setDescription(generatedSummary);
+          setSuggestionAlert({
+            variant: "success",
+            message: "Saran deskripsi berhasil dibuat dari isi dokumen. Anda dapat meninjau atau mengedit teks di bawah ini.",
+          });
+        }
+      } else if (res.status === "no_text") {
+        setSuggestionAlert({
+          variant: "warning",
+          message:
+            res.message ||
+            "Teks pada dokumen tidak dapat diekstrak (misalnya dokumen hasil scan tanpa lapisan teks). Silakan isi deskripsi secara manual.",
+        });
+      } else if (res.status === "unsupported_format") {
+        setSuggestionAlert({
+          variant: "warning",
+          message:
+            res.message ||
+            `Format berkas '${ext}' tidak didukung untuk saran otomatis. Silakan isi deskripsi secara manual.`,
+        });
+      } else {
+        setSuggestionAlert({
+          variant: "warning",
+          message:
+            res.message ||
+            "Gagal membuat saran deskripsi dari berkas ini. Anda tetap dapat mengisi deskripsi secara manual.",
+        });
+      }
+    } catch (err) {
+      if (err instanceof ApiClientError) {
+        if (err.status === 503) {
+          setSuggestionAlert({
+            variant: "warning",
+            message:
+              err.message ||
+              "Layanan ringkasan otomatis sedang tidak tersedia. Anda tetap dapat mengisi deskripsi secara manual.",
+          });
+        } else if (err.status === 400) {
+          setSuggestionAlert({
+            variant: "warning",
+            message:
+              err.message ||
+              "Berkas tidak valid untuk pembuatan saran deskripsi. Silakan isi deskripsi secara manual.",
+          });
+        } else {
+          setSuggestionAlert({
+            variant: "warning",
+            message:
+              err.message ||
+              "Terjadi kendala saat meminta saran deskripsi. Anda tetap dapat mengisi deskripsi secara manual.",
+          });
+        }
+      } else {
+        setSuggestionAlert({
+          variant: "warning",
+          message:
+            "Terjadi kesalahan saat memproses saran deskripsi. Anda tetap dapat mengisi deskripsi secara manual.",
+        });
+      }
+    } finally {
+      setIsSuggesting(false);
     }
   };
 
@@ -579,9 +697,38 @@ export function DocumentForm({
 
       {/* 3. Deskripsi Singkat */}
       <div className="flex flex-col gap-1.5">
-        <label htmlFor="doc-form-description" className="text-sm font-semibold text-text-primary">
-          Deskripsi Singkat
-        </label>
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <label htmlFor="doc-form-description" className="text-sm font-semibold text-text-primary">
+            Deskripsi Singkat
+          </label>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleSuggestDescription}
+            isLoading={isSuggesting}
+            disabled={isSuggesting || isSubmitting}
+            className="text-xs h-7 px-2.5 gap-1.5 text-brown border-brown/30 hover:bg-brown/5 hover:border-brown focus-visible:ring-brown cursor-pointer"
+            leftIcon={
+              <svg className="w-3.5 h-3.5 text-brown" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+              </svg>
+            }
+          >
+            Buat Saran Deskripsi
+          </Button>
+        </div>
+
+        {suggestionAlert && (
+          <InlineAlert
+            variant={suggestionAlert.variant}
+            onClose={() => setSuggestionAlert(null)}
+            className="my-1 text-xs py-2 px-3"
+          >
+            {suggestionAlert.message}
+          </InlineAlert>
+        )}
+
         <textarea
           id="doc-form-description"
           rows={4}
@@ -590,6 +737,10 @@ export function DocumentForm({
           placeholder="Berikan ringkasan singkat mengenai isi dokumen ini..."
           className="w-full rounded-lg border border-border-default/80 bg-white px-3.5 py-2.5 text-sm text-text-primary placeholder:text-text-muted transition-colors focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
         />
+        <div className="flex items-center justify-between text-xs text-text-muted">
+          <span>Opsi: Anda dapat mengisi manual atau menggunakan saran otomatis dari berkas yang dipilih.</span>
+          <span>{description.length}/2000</span>
+        </div>
       </div>
 
       {/* 4. Grid: Section & Kategori & Tahun */}
@@ -894,6 +1045,47 @@ export function DocumentForm({
             : "Unggah Dokumen"}
         </Button>
       </div>
+
+      {/* 8. Overwrite Confirmation Dialog for Auto-Description */}
+      <ConfirmDialog
+        isOpen={isConfirmOverwriteOpen}
+        onClose={() => {
+          setIsConfirmOverwriteOpen(false);
+          setPendingSummary(null);
+          setSuggestionAlert({
+            variant: "info",
+            message: "Deskripsi manual Anda dipertahankan.",
+          });
+        }}
+        onConfirm={() => {
+          if (pendingSummary) {
+            setDescription(pendingSummary);
+            setSuggestionAlert({
+              variant: "success",
+              message:
+                "Deskripsi berhasil diganti dengan saran otomatis. Anda dapat meninjau atau mengedit teks tersebut.",
+            });
+          }
+          setIsConfirmOverwriteOpen(false);
+          setPendingSummary(null);
+        }}
+        title="Ganti Deskripsi yang Sudah Ada?"
+        description="Field deskripsi saat ini sudah terisi. Apakah Anda ingin menimpanya dengan saran deskripsi otomatis dari berkas?"
+        confirmText="Ganti Deskripsi"
+        cancelText="Batal (Pertahankan)"
+        confirmVariant="primary"
+      >
+        {pendingSummary && (
+          <div className="mt-3 p-3 bg-gray-50 rounded-lg border border-border-default/60 text-xs text-text-primary">
+            <p className="font-semibold text-text-muted mb-1 uppercase tracking-wider text-[10px]">
+              Pratinjau Saran Baru:
+            </p>
+            <p className="line-clamp-4 leading-relaxed italic text-gray-700">
+              &ldquo;{pendingSummary}&rdquo;
+            </p>
+          </div>
+        )}
+      </ConfirmDialog>
     </form>
   );
 }

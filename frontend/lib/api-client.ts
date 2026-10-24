@@ -20,6 +20,7 @@ import type {
   DocumentUpdatePayload,
   DocumentUpdateResponse,
   DocumentDeleteResponse,
+  DescriptionSuggestionResponse,
   DocumentModule,
   ContactPerson,
   ContactPersonListResponse,
@@ -429,6 +430,20 @@ export const documentApi = {
       body: formData,
     });
   },
+
+  /**
+   * POST /api/documents/suggest-description (Module 10)
+   * Requests extractive description suggestion from backend for an uploaded file.
+   */
+  async suggestDescription(file: File): Promise<DescriptionSuggestionResponse> {
+    const formData = new FormData();
+    formData.append("file", file);
+    return apiRequest<DescriptionSuggestionResponse>("/api/documents/suggest-description", {
+      method: "POST",
+      body: formData,
+    });
+  },
+
 
   /**
    * PATCH /api/documents/:id (metadata update)

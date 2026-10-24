@@ -152,6 +152,13 @@ export interface DocumentDeleteResponse {
   message: string;
 }
 
+export interface DescriptionSuggestionResponse {
+  status: "success" | "no_text" | "unsupported_format" | "failed";
+  summary: string;
+  char_count: number;
+  message: string;
+}
+
 export interface ContactPersonCreator {
   user_id: number;
   full_name: string | null;

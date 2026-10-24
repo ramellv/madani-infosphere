@@ -153,9 +153,95 @@ async function reindexCorpus(params = {}) {
   }
 }
 
+/**
+ * Sends a file to the FastAPI search service for extractive summarization (Module 10).
+ *
+ * @param {Buffer|object} fileBufferOrOptions - Buffer or { fileBuffer, originalname, mimetype }
+ * @param {string} [originalname]
+ * @param {string} [mimetype]
+ * @returns {Promise<{ status: string, summary: string, char_count: number, message: string }>}
+ */
+async function summarizeFile(fileBufferOrOptions, originalname, mimetype) {
+  let buffer;
+  let filename = 'document.pdf';
+  let mime = 'application/pdf';
+
+  if (Buffer.isBuffer(fileBufferOrOptions)) {
+    buffer = fileBufferOrOptions;
+    if (originalname) filename = originalname;
+    if (mimetype) mime = mimetype;
+  } else if (fileBufferOrOptions && typeof fileBufferOrOptions === 'object') {
+    buffer = fileBufferOrOptions.fileBuffer || fileBufferOrOptions.buffer;
+    filename =
+      fileBufferOrOptions.originalname ||
+      fileBufferOrOptions.fileName ||
+      fileBufferOrOptions.filename ||
+      filename;
+    mime = fileBufferOrOptions.mimetype || fileBufferOrOptions.mimeType || mime;
+  }
+
+  if (!buffer || !Buffer.isBuffer(buffer)) {
+    throw new Error('File buffer tidak valid untuk proses ringkasan.');
+  }
+
+  const formData = new FormData();
+  const blob = new Blob([buffer], { type: mime });
+  formData.append('file', blob, filename);
+
+  const url = `${env.searchServiceUrl}/api/summarize`;
+
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      body: formData,
+      signal: AbortSignal.timeout(10000), // 10 second timeout
+    });
+
+    if (!res.ok) {
+      const errorBody = await res.text().catch(() => '');
+      console.warn(`[SEARCH_SERVICE] Summarize failed (status ${res.status}): ${errorBody}`);
+      return {
+        status: 'failed',
+        summary: '',
+        char_count: 0,
+        message: 'Layanan ringkasan mengembalikan kesalahan HTTP.',
+      };
+    }
+
+    let json;
+    try {
+      json = await res.json();
+    } catch (parseErr) {
+      console.warn('[SEARCH_SERVICE] Failed to parse JSON from summarize service:', parseErr.message);
+      return {
+        status: 'failed',
+        summary: '',
+        char_count: 0,
+        message: 'Format respons layanan ringkasan tidak valid.',
+      };
+    }
+
+    const payload = json && typeof json === 'object' && json.data ? json.data : json;
+    const allowedStatuses = ['success', 'no_text', 'unsupported_format', 'failed'];
+    const status = payload && allowedStatuses.includes(payload.status) ? payload.status : 'failed';
+
+    return {
+      status,
+      summary: typeof payload?.summary === 'string' ? payload.summary : '',
+      char_count: typeof payload?.char_count === 'number' ? payload.char_count : 0,
+      message: typeof payload?.message === 'string' ? payload.message : '',
+    };
+  } catch (err) {
+    const isTimeout = err.name === 'TimeoutError' || err.name === 'AbortError';
+    console.warn(`[SEARCH_SERVICE] Summarize request failed (${isTimeout ? 'timeout' : err.message})`);
+    throw err;
+  }
+}
+
 module.exports = {
   indexDocument,
   deleteDocumentIndex,
   searchDocuments,
   reindexCorpus,
+  summarizeFile,
 };

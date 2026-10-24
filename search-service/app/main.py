@@ -1,6 +1,9 @@
-from fastapi import FastAPI, HTTPException, Query, status
-from pydantic import BaseModel, Field
+import logging
+import tempfile
+from pathlib import Path
 from typing import Optional
+from fastapi import FastAPI, HTTPException, Query, status, UploadFile, File
+from pydantic import BaseModel, Field
 
 from app.db import get_db_connection
 from app.indexer import get_document_index_stats
@@ -11,6 +14,9 @@ from app.pipeline import (
     remove_document_index,
 )
 from app.searcher import search_documents
+from app.summarizer import generate_extractive_summary, ALLOWED_SUMMARIZE_EXTENSIONS
+
+logger = logging.getLogger("search_service.main")
 
 app = FastAPI(title="Madani Search Service")
 
@@ -194,3 +200,89 @@ def search_documents_get(
     return {
         "data": results,
     }
+
+
+MAX_SUMMARIZE_FILE_BYTES = 25 * 1024 * 1024  # 25 MB max limit
+
+
+@app.post("/api/summarize", status_code=status.HTTP_200_OK)
+async def summarize_document(file: UploadFile = File(...)):
+    """
+    On-demand extractive summarization endpoint for uploaded files (Module 10).
+    Processes PDF, DOCX, and CSV files safely using a temporary file.
+    Does NOT store files permanently and guarantees resource cleanup.
+    """
+    original_name = file.filename or ""
+    ext = Path(original_name).suffix.lower()
+
+    if not ext or ext not in ALLOWED_SUMMARIZE_EXTENSIONS:
+        return {
+            "data": {
+                "status": "unsupported_format",
+                "summary": "",
+                "char_count": 0,
+                "message": f"Format berkas '{ext}' tidak didukung untuk pembuatan ringkasan. Format yang didukung: PDF, DOCX, CSV.",
+            }
+        }
+
+    temp_path = None
+    try:
+        # Create a temporary file with the matching extension
+        with tempfile.NamedTemporaryFile(suffix=ext, delete=False) as tmp:
+            temp_path = Path(tmp.name)
+            total_bytes = 0
+            while True:
+                chunk = await file.read(65536)  # 64 KB chunks
+                if not chunk:
+                    break
+                total_bytes += len(chunk)
+                if total_bytes > MAX_SUMMARIZE_FILE_BYTES:
+                    return {
+                        "data": {
+                            "status": "failed",
+                            "summary": "",
+                            "char_count": 0,
+                            "message": "Ukuran berkas melebihi batas maksimum 25 MB.",
+                        }
+                    }
+                tmp.write(chunk)
+
+        if total_bytes == 0:
+            return {
+                "data": {
+                    "status": "no_text",
+                    "summary": "",
+                    "char_count": 0,
+                    "message": "Berkas berukuran 0 byte (kosong).",
+                }
+            }
+
+        # Run deterministic extractive summarization
+        result = generate_extractive_summary(temp_path, original_filename=original_name)
+
+        return {
+            "data": {
+                "status": result.status,
+                "summary": result.summary,
+                "char_count": result.char_count,
+                "message": result.message,
+            }
+        }
+    except Exception as exc:
+        logger.error("[SUMMARIZE_ENDPOINT_ERROR] Gagal memproses berkas %s: %s", original_name, exc)
+        return {
+            "data": {
+                "status": "failed",
+                "summary": "",
+                "char_count": 0,
+                "message": "Terjadi kesalahan saat memproses ringkasan berkas.",
+            }
+        }
+    finally:
+        # Clean up temporary file strictly on both success and failure
+        if temp_path and temp_path.exists():
+            try:
+                temp_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+        await file.close()
