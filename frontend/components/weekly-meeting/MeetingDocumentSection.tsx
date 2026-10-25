@@ -106,7 +106,7 @@ export function MeetingDocumentSection({
 
     if (file.size > MAX_DOCUMENT_BYTES) {
       setSelectedFile(null);
-      setClientValidationError(`Ukuran berkas (${formatFileSize(file.size)}) melebihi batas maksimum 10 MiB.`);
+      setClientValidationError(`Ukuran berkas (${formatFileSize(file.size)}) melebihi batas maksimum 10 MB.`);
       if (fileInputRef.current) fileInputRef.current.value = "";
       return;
     }
@@ -442,7 +442,7 @@ export function MeetingDocumentSection({
                   Format yang didukung: <strong>PDF (.pdf)</strong> dan <strong>Word (.docx)</strong>
                 </p>
                 <p className="text-[11px] text-text-muted">
-                  Ukuran maksimal: <strong>10 MiB</strong>
+                  Ukuran maksimal: <strong>10 MB</strong>
                 </p>
               </label>
             ) : (
@@ -481,11 +481,11 @@ export function MeetingDocumentSection({
             )}
 
             {/* Modal Actions */}
-            <div className="flex items-center justify-end gap-2 pt-3 border-t border-border-default/60">
+            <div className="flex items-center justify-end gap-3 pt-3 border-t border-border-default/60">
               <Button
                 type="button"
                 variant="outline"
-                size="sm"
+                size="md"
                 onClick={handleCloseUploadModal}
                 disabled={isSubmitting}
               >
@@ -494,10 +494,9 @@ export function MeetingDocumentSection({
               <Button
                 type="submit"
                 variant="primary"
-                size="sm"
+                size="md"
                 isLoading={isSubmitting}
                 disabled={!selectedFile || isSubmitting}
-                className="bg-[#805534] hover:bg-[#6c472b] text-white"
               >
                 {modalMode === "upload" ? "Unggah Dokumen" : "Simpan Perubahan"}
               </Button>
@@ -518,7 +517,7 @@ export function MeetingDocumentSection({
           }}
           onConfirm={handleConfirmDelete}
           title="Hapus Dokumen Notulensi?"
-          description={`Apakah Anda yakin ingin menghapus berkas "${document.file_name}"? Dokumen fisik akan dihapus secara permanen dari server.`}
+          description={`Apakah Anda yakin ingin menghapus berkas "${document.file_name}"? Berkas dokumen akan dihapus secara permanen dari sistem.`}
           confirmText="Ya, Hapus Dokumen"
           cancelText="Batal"
           confirmVariant="danger"

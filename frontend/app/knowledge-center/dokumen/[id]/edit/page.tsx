@@ -153,14 +153,14 @@ function EditKnowledgeCenterContent() {
             {/* Page Header */}
             <div className="flex flex-col gap-1 pb-2 border-b border-border-default/60">
               <h1 className="font-heading font-bold text-2xl sm:text-3xl text-brown tracking-tight">
-                Sunting Metadata Dokumen
+                Sunting Informasi Dokumen
               </h1>
               <p className="font-sans text-sm text-text-muted mt-1 max-w-2xl leading-relaxed">
-                Perbarui metadata klasifikasi untuk dokumen{" "}
+                Perbarui informasi klasifikasi untuk dokumen{" "}
                 <span className="font-medium text-text-primary">
                   {document?.title || "Knowledge Center"}
                 </span>
-                . Berkas fisik dokumen dipertahankan dan tidak dapat diubah.
+                . Berkas dokumen dipertahankan dan tidak dapat diubah.
               </p>
             </div>
 

@@ -151,10 +151,10 @@ function EditDocumentContent() {
             {/* Header */}
             <div className="flex flex-col gap-1 pb-2 border-b border-border-default/60">
               <h1 className="font-heading font-bold text-2xl sm:text-3xl text-brown tracking-tight">
-                Edit Metadata Dokumen
+                Edit Informasi Dokumen
               </h1>
               <p className="font-sans text-sm text-text-muted mt-1 leading-relaxed">
-                Perbarui informasi metadata untuk dokumen{" "}
+                Perbarui informasi dokumen{" "}
                 {document ? `"${document.title}"` : ""}.
               </p>
             </div>
@@ -186,7 +186,7 @@ function EditDocumentContent() {
               >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mt-1">
                   <span>
-                    Anda tidak memiliki hak untuk menyunting metadata dokumen ini.
+                    Anda tidak memiliki hak untuk menyunting informasi dokumen ini.
                     Hanya pengunggah asli di divisi berwenang atau Admin yang diizinkan.
                   </span>
                   <Button

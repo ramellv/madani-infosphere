@@ -39,11 +39,11 @@ export function ConfirmDialog({
       description={description}
       maxWidth="md"
       footer={
-        <div className="flex w-full items-center justify-center gap-3">
+        <div className="flex flex-col-reverse sm:flex-row w-full items-center justify-center gap-2.5 sm:gap-3">
           <Button
             type="button"
             variant="outline"
-            className="flex-1 min-w-[120px] max-w-[180px] justify-center whitespace-nowrap text-center"
+            className="w-full sm:w-auto sm:flex-1 sm:min-w-[120px] sm:max-w-[220px] justify-center whitespace-nowrap text-center"
             onClick={onClose}
             disabled={isLoading}
           >
@@ -52,7 +52,7 @@ export function ConfirmDialog({
           <Button
             type="button"
             variant={confirmVariant}
-            className="flex-1 min-w-[120px] max-w-[180px] justify-center whitespace-nowrap text-center"
+            className="w-full sm:w-auto sm:flex-1 sm:min-w-[120px] sm:max-w-[220px] justify-center whitespace-nowrap text-center"
             onClick={onConfirm}
             isLoading={isLoading}
             leftIcon={confirmIcon}

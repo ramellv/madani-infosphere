@@ -70,7 +70,7 @@ export default function PengaturanPage() {
                     </p>
                   </div>
                   <div>
-                    <span className="text-xs font-medium text-text-muted">Peran (Role)</span>
+                    <span className="text-xs font-medium text-text-muted">Peran Akun</span>
                     <div className="mt-1">
                       <Badge variant="admin">
                         {user?.role?.role_name || "Staff"}
@@ -87,7 +87,7 @@ export default function PengaturanPage() {
                 </CardHeader>
                 <CardContent>
                   <p className="text-sm text-text-muted leading-relaxed">
-                    Penggantian kata sandi dan manajemen preferensi keamanan mandiri akan diaktifkan pada pengembangan modul profil selanjutnya. Untuk pembaruan mendesak, silakan hubungi Admin IT.
+                    Penggantian kata sandi dan manajemen preferensi keamanan mandiri akan diaktifkan pada pengembangan modul profil selanjutnya. Untuk pembaruan mendesak, silakan hubungi Administrator Sistem.
                   </p>
                 </CardContent>
               </Card>

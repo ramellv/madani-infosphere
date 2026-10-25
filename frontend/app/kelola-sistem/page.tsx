@@ -692,7 +692,7 @@ export default function KelolaSistemPage() {
                   Kelola Sistem
                 </h1>
                 <p className="font-sans text-sm text-text-muted mt-1">
-                  Pusat administrasi klasifikasi dokumen, tag metadata, pengguna, dan otorisasi sistem.
+                  Pusat administrasi klasifikasi dokumen, tag/label dokumen, pengguna, dan hak akses sistem.
                 </p>
               </div>
             </div>
@@ -967,7 +967,7 @@ export default function KelolaSistemPage() {
                       Master Tag Dokumen
                     </CardTitle>
                     <CardDescription className="mt-1">
-                      Tag kata kunci metadata untuk klasifikasi tematik dokumen dan pengayaan pencarian.
+                      Tag kata kunci untuk klasifikasi tematik dokumen dan pengayaan pencarian.
                     </CardDescription>
                   </div>
                   <Button
@@ -1515,7 +1515,7 @@ export default function KelolaSistemPage() {
           title={editingTag ? "Edit Tag Dokumen" : "Tambah Tag Dokumen"}
           description={
             editingTag
-              ? `Perbarui kata kunci metadata "${editingTag.tag_name}".`
+              ? `Perbarui kata kunci tag "${editingTag.tag_name}".`
               : "Tambahkan kata kunci tag baru untuk pelabelan dokumen."
           }
           maxWidth="md"

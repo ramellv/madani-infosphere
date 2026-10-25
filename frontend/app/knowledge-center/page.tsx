@@ -486,7 +486,7 @@ function KnowledgeCenterContent() {
       setActionError(
         err instanceof ApiClientError
           ? err.message
-          : "Gagal mengunduh berkas fisik dokumen."
+          : "Gagal mengunduh berkas dokumen."
       );
     } finally {
       setDownloadingDocId(null);
@@ -1302,7 +1302,7 @@ function KnowledgeCenterContent() {
                                   variant="primary"
                                   size="sm"
                                   className="bg-primary/10 text-primary border-primary/20 text-[10px]"
-                                  title={`Skor relevansi: ${doc.similarity_score} (tipe: ${doc.match_type || "hybrid"})`}
+                                  title={`Tingkat kesesuaian: ${Math.round(doc.similarity_score * 100)}% (berdasarkan ${doc.match_type === "content" ? "isi berkas" : doc.match_type === "metadata" ? "judul & deskripsi" : "isi dan informasi berkas"})`}
                                 >
                                   {Math.round(doc.similarity_score * 100)}% relevan
                                 </Badge>
@@ -1396,7 +1396,7 @@ function KnowledgeCenterContent() {
                                     router.push(`/knowledge-center/dokumen/${doc.document_id}/edit`);
                                   }}
                                   className="px-2.5 py-1.5 text-xs font-semibold text-text-secondary hover:text-amber-800 hover:bg-amber-50 rounded-lg transition-colors inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary"
-                                  title="Edit Metadata Dokumen"
+                                  title="Edit Informasi Dokumen"
                                 >
                                   <svg
                                     className="w-3.5 h-3.5"

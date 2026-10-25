@@ -183,7 +183,7 @@ function DocumentFormInner({
     // 1. File (Upload mode only)
     if (!isEditMode) {
       if (!file) {
-        newErrors.file = "Berkas dokumen fisik wajib dipilih.";
+        newErrors.file = "Berkas dokumen wajib dipilih.";
       }
     }
 
@@ -513,7 +513,7 @@ function DocumentFormInner({
               </p>
               <p className="text-xs text-text-muted">
                 {existingDocument
-                  ? `${formatFileSize(existingDocument.file_size)} • Berkas fisik terkunci`
+                  ? `${formatFileSize(existingDocument.file_size)} • Berkas dokumen terkunci`
                   : "Berkas terkunci"}
               </p>
             </div>
@@ -700,10 +700,10 @@ export function DocumentFormModal({
       onClose={() => {
         if (!isSubmitting) onClose();
       }}
-      title={isEditMode ? "Edit Metadata Dokumen" : "Unggah Dokumen Baru"}
+      title={isEditMode ? "Edit Informasi Dokumen" : "Unggah Dokumen Baru"}
       description={
         isEditMode
-          ? "Perbarui metadata dokumen. Berkas fisik dan program tujuan tidak dapat diubah."
+          ? "Perbarui informasi dokumen. Berkas dokumen dan program tujuan tidak dapat diubah."
           : `Tambahkan berkas dokumen baru ke dalam program ${section.section_name}.`
       }
       maxWidth="xl"

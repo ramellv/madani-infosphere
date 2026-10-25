@@ -184,7 +184,7 @@ function KnowledgeCenterDocumentDetailContent() {
       setDownloadError(
         err instanceof ApiClientError
           ? err.message
-          : "Gagal mengunduh berkas fisik dokumen."
+          : "Gagal mengunduh berkas dokumen."
       );
     } finally {
       setIsDownloading(false);
@@ -300,7 +300,7 @@ function KnowledgeCenterDocumentDetailContent() {
                 title="Berhasil Diperbarui"
                 onClose={() => setUpdateSuccess(false)}
               >
-                Metadata dokumen berhasil diperbarui.
+                Informasi dokumen berhasil diperbarui.
               </InlineAlert>
             )}
 
@@ -604,7 +604,7 @@ function KnowledgeCenterDocumentDetailContent() {
           }}
           onConfirm={handleDeleteConfirm}
           title="Hapus Dokumen Knowledge Center?"
-          description={`Apakah Anda yakin ingin menghapus "${document?.title}"? Berkas fisik dan indeks pencarian terkait akan dihapus permanen dari server.`}
+          description={`Apakah Anda yakin ingin menghapus "${document?.title}"? Berkas dokumen dan data pencarian terkait akan dihapus secara permanen dari sistem.`}
           confirmText="Hapus Dokumen"
           cancelText="Batal"
           confirmVariant="danger"

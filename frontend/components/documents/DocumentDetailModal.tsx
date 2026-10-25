@@ -124,7 +124,7 @@ function DocumentDetailContent({
         const msg =
           err instanceof ApiClientError
             ? err.message
-            : "Gagal memuat detail metadata dokumen.";
+            : "Gagal memuat detail informasi dokumen.";
         setError(msg);
       } finally {
         if (isMounted) {
@@ -154,7 +154,7 @@ function DocumentDetailContent({
       const msg =
         err instanceof ApiClientError
           ? err.message
-          : "Gagal mengunduh berkas fisik dokumen.";
+          : "Gagal mengunduh berkas dokumen.";
       setDownloadError(msg);
     } finally {
       setIsDownloading(false);

@@ -203,7 +203,7 @@ export default function DashboardPage() {
       setDownloadingDocId(doc.document_id);
       await documentApi.downloadDocument(doc.document_id, doc.file_name);
     } catch {
-      alert("Gagal mengunduh berkas fisik.");
+      alert("Gagal mengunduh berkas dokumen.");
     } finally {
       setDownloadingDocId(null);
     }
@@ -283,7 +283,7 @@ export default function DashboardPage() {
                   Pencarian Konten & Pengetahuan
                 </h2>
                 <p className="text-sm text-text-muted">
-                  Cari dokumen di seluruh modul berdasarkan isi berkas (TF-IDF & Cosine Similarity) maupun metadata (judul, deskripsi, tag).
+                  Cari dokumen di seluruh modul berdasarkan isi berkas maupun informasi dokumen (judul, deskripsi, dan tag).
                 </p>
               </div>
 
@@ -356,7 +356,7 @@ export default function DashboardPage() {
               {isLoadingSearch ? (
                 <div className="flex flex-col items-center justify-center py-12 gap-3 text-text-muted">
                   <div className="w-8 h-8 border-3 border-primary border-t-transparent rounded-full animate-spin" />
-                  <p className="text-sm">Menghitung relevansi Cosine Similarity...</p>
+                  <p className="text-sm">Mencari dan mencocokkan dokumen...</p>
                 </div>
               ) : debouncedSearch && searchResults.length === 0 ? (
                 <EmptyState
@@ -404,7 +404,7 @@ export default function DashboardPage() {
                                   variant="primary"
                                   size="sm"
                                   className="bg-primary/10 text-primary border-primary/20 text-[10px]"
-                                  title={`Skor: ${doc.similarity_score} (tipe: ${doc.match_type || "hybrid"})`}
+                                  title={`Tingkat kesesuaian: ${Math.round(doc.similarity_score * 100)}% (berdasarkan ${doc.match_type === "content" ? "isi berkas" : doc.match_type === "metadata" ? "judul & deskripsi" : "isi dan informasi berkas"})`}
                                 >
                                   {Math.round(doc.similarity_score * 100)}% relevan
                                 </Badge>

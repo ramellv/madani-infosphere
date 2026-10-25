@@ -506,7 +506,7 @@ export function DocumentForm({
       } else {
         setServerError(
           isEdit
-            ? "Gagal memperbarui metadata dokumen. Silakan periksa koneksi Anda."
+            ? "Gagal memperbarui informasi dokumen. Silakan periksa koneksi Anda."
             : "Gagal mengunggah dokumen. Silakan periksa koneksi Anda."
         );
       }
@@ -667,7 +667,7 @@ export function DocumentForm({
             </div>
 
             <span className="text-xs text-text-muted italic bg-white px-2.5 py-1 rounded-md border border-border-default/60">
-              Berkas fisik dipertahankan
+              Berkas dokumen dipertahankan
             </span>
           </div>
         </div>
@@ -1070,9 +1070,9 @@ export function DocumentForm({
           setPendingSummary(null);
         }}
         title="Ganti Deskripsi yang Sudah Ada?"
-        description="Field deskripsi saat ini sudah terisi. Apakah Anda ingin menimpanya dengan saran deskripsi otomatis dari berkas?"
+        description="Kolom deskripsi saat ini sudah terisi. Apakah Anda ingin menggantinya dengan saran deskripsi otomatis dari isi berkas?"
         confirmText="Ganti Deskripsi"
-        cancelText="Batal (Pertahankan)"
+        cancelText="Pertahankan Teks"
         confirmVariant="primary"
       >
         {pendingSummary && (

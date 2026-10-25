@@ -219,7 +219,7 @@ function WeeklyMeetingFormContent({
     if (file.size > MAX_DOCUMENT_BYTES) {
       setFieldErrors((prev) => ({
         ...prev,
-        document: `Ukuran berkas (${formatFileSize(file.size)}) melebihi batas maksimum 10 MiB.`,
+        document: `Ukuran berkas (${formatFileSize(file.size)}) melebihi batas maksimum 10 MB.`,
       }));
       if (documentInputRef.current) documentInputRef.current.value = "";
       return;
@@ -274,7 +274,7 @@ function WeeklyMeetingFormContent({
       if (!ALLOWED_DOCUMENT_EXTENSIONS.includes(ext)) {
         errors.document = "Format berkas tidak didukung. Hanya berkas PDF (.pdf) dan Word (.docx) yang diperbolehkan.";
       } else if (selectedDocument.size > MAX_DOCUMENT_BYTES) {
-        errors.document = `Ukuran berkas (${formatFileSize(selectedDocument.size)}) melebihi batas maksimum 10 MiB.`;
+        errors.document = `Ukuran berkas (${formatFileSize(selectedDocument.size)}) melebihi batas maksimum 10 MB.`;
       }
     }
 
@@ -399,6 +399,7 @@ function WeeklyMeetingFormContent({
             <Button
               type="button"
               variant="outline"
+              className="w-full sm:w-auto"
               onClick={() => {
                 onSuccess(createdMeetingId);
                 onClose();
@@ -413,9 +414,9 @@ function WeeklyMeetingFormContent({
               onClick={handleSubmit}
               isLoading={isSubmitting}
               disabled={isSubmitting}
-              className="bg-[#805534] hover:bg-[#6c472b] text-white w-full sm:w-auto"
+              className="w-full sm:w-auto"
             >
-              Coba Unggah Dokumen Lagi
+              Unggah Ulang Dokumen
             </Button>
           </div>
         ) : (
@@ -561,7 +562,7 @@ function WeeklyMeetingFormContent({
                 Dokumen Rapat (Opsional)
               </label>
               <span className="text-xs text-text-muted">
-                PDF atau Word (maks. 10 MiB)
+                PDF atau Word (maks. 10 MB)
               </span>
             </div>
 
@@ -609,7 +610,7 @@ function WeeklyMeetingFormContent({
                   Pilih Dokumen Rapat (PDF / Word)
                 </span>
                 <span className="text-[11px] text-text-muted">
-                  Bisa lampirkan notulensi atau materi rapat (maksimal 10 MiB)
+                  Bisa lampirkan notulensi atau materi rapat (maksimal 10 MB)
                 </span>
               </div>
             ) : (

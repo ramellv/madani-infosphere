@@ -169,7 +169,7 @@ function DocumentDetailContent() {
       setDownloadError(
         err instanceof ApiClientError
           ? err.message
-          : "Gagal mengunduh berkas fisik dokumen."
+          : "Gagal mengunduh berkas dokumen."
       );
     } finally {
       setIsDownloading(false);
@@ -286,7 +286,7 @@ function DocumentDetailContent() {
                 title="Berhasil Diperbarui"
                 onClose={() => setUpdateSuccess(false)}
               >
-                Metadata dokumen berhasil diperbarui.
+                Informasi dokumen berhasil diperbarui.
               </InlineAlert>
             )}
 
@@ -577,7 +577,7 @@ function DocumentDetailContent() {
                 }}
                 onConfirm={handleDelete}
                 title="Hapus Dokumen"
-                description={`Apakah Anda yakin ingin menghapus dokumen "${document.title}"? Seluruh metadata, relasi tag, dan berkas fisik akan dihapus permanen.`}
+                description={`Apakah Anda yakin ingin menghapus dokumen "${document.title}"? Berkas dokumen dan seluruh informasi terkait akan dihapus secara permanen dari sistem.`}
                 confirmText="Ya, Hapus Dokumen"
                 cancelText="Batal"
                 confirmVariant="danger"

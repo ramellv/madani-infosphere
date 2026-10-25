@@ -197,7 +197,7 @@ function SopDocumentDetailContent() {
       setDownloadError(
         err instanceof ApiClientError
           ? err.message
-          : "Gagal mengunduh berkas fisik dokumen."
+          : "Gagal mengunduh berkas dokumen."
       );
     } finally {
       setIsDownloading(false);
@@ -313,7 +313,7 @@ function SopDocumentDetailContent() {
                 title="Berhasil Diperbarui"
                 onClose={() => setUpdateSuccess(false)}
               >
-                Metadata dokumen SOP berhasil diperbarui.
+                Informasi dokumen SOP berhasil diperbarui.
               </InlineAlert>
             )}
 
@@ -634,7 +634,7 @@ function SopDocumentDetailContent() {
           }}
           onConfirm={handleDeleteConfirm}
           title="Hapus Dokumen SOP?"
-          description={`Apakah Anda yakin ingin menghapus "${document?.title}"? Berkas fisik dan indeks pencarian terkait akan dihapus permanen dari server.`}
+          description={`Apakah Anda yakin ingin menghapus "${document?.title}"? Berkas dokumen dan data pencarian terkait akan dihapus secara permanen dari sistem.`}
           confirmText="Hapus Dokumen"
           cancelText="Batal"
           confirmVariant="danger"
