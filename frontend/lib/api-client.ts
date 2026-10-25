@@ -78,8 +78,37 @@ export function getInMemoryAccessToken(): string | null {
   return inMemoryAccessToken;
 }
 
-// Global promise to coalesce multiple concurrent refresh requests
-let refreshPromise: Promise<boolean> | null = null;
+// Centralized handler and event for unauthorized session expiration
+type UnauthorizedHandler = () => void;
+let unauthorizedHandler: UnauthorizedHandler | null = null;
+let isNotifyingUnauthorized = false;
+
+export function setUnauthorizedHandler(handler: UnauthorizedHandler | null): void {
+  unauthorizedHandler = handler;
+}
+
+export function notifyUnauthorized(): void {
+  setInMemoryAccessToken(null);
+
+  if (isNotifyingUnauthorized) {
+    return;
+  }
+  isNotifyingUnauthorized = true;
+
+  try {
+    if (unauthorizedHandler) {
+      unauthorizedHandler();
+    }
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("auth:unauthorized"));
+    }
+  } finally {
+    // Debounce to prevent multiple concurrent 401 requests from spamming events
+    setTimeout(() => {
+      isNotifyingUnauthorized = false;
+    }, 500);
+  }
+}
 
 interface RequestOptions extends RequestInit {
   _retry?: boolean;
@@ -87,7 +116,7 @@ interface RequestOptions extends RequestInit {
 
 /**
  * Generic request helper with automatic cookie credentials, error envelope parsing,
- * and single-retry token refresh mechanism.
+ * and immediate session expiration handling on HTTP 401.
  */
 export async function apiRequest<T>(
   endpoint: string,
@@ -111,7 +140,7 @@ export async function apiRequest<T>(
   const fetchOptions: RequestInit = {
     ...options,
     headers,
-    credentials: "include", // Required for HttpOnly refresh_token and access_token cookies
+    credentials: "include", // Required for HttpOnly cookies
   };
 
   let response: Response;
@@ -127,51 +156,12 @@ export async function apiRequest<T>(
     );
   }
 
-  // Handle 401 Unauthorized with token refresh (max 1 retry, exclude auth endpoints)
-  const isAuthEndpoint =
-    endpoint.includes("/api/auth/login") ||
-    endpoint.includes("/api/auth/refresh") ||
-    endpoint.includes("/api/auth/logout");
+  // Handle 401 Unauthorized: clear in-memory token and signal AuthContext.
+  // Exclude login endpoint so invalid credential errors remain handled by the login form.
+  const isLoginEndpoint = endpoint.includes("/api/auth/login");
 
-  if (response.status === 401 && !options._retry && !isAuthEndpoint) {
-    if (!refreshPromise) {
-      refreshPromise = (async () => {
-        try {
-          const refreshRes = await fetch(`${API_BASE_URL}/api/auth/refresh`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            credentials: "include",
-          });
-
-          if (!refreshRes.ok) {
-            inMemoryAccessToken = null;
-            return false;
-          }
-
-          const refreshData = (await refreshRes.json()) as ApiSuccessResponse<{
-            user: AuthUser;
-            accessToken?: string;
-          }>;
-
-          if (refreshData?.data?.accessToken) {
-            inMemoryAccessToken = refreshData.data.accessToken;
-          }
-          return true;
-        } catch {
-          inMemoryAccessToken = null;
-          return false;
-        } finally {
-          refreshPromise = null;
-        }
-      })();
-    }
-
-    const refreshed = await refreshPromise;
-
-    if (refreshed) {
-      // Retry original request exactly once
-      return apiRequest<T>(endpoint, { ...options, _retry: true });
-    }
+  if (response.status === 401 && !isLoginEndpoint) {
+    notifyUnauthorized();
   }
 
   // Parse response
@@ -229,20 +219,14 @@ export const authApi = {
 
   /**
    * POST /api/auth/refresh
+   * @deprecated Auto-refresh disabled per session requirements.
    */
   async refresh(): Promise<{ user: AuthUser }> {
-    const data = await apiRequest<{ user: AuthUser; accessToken?: string }>(
-      "/api/auth/refresh",
-      {
-        method: "POST",
-      }
+    throw new ApiClientError(
+      401,
+      "UNAUTHENTICATED",
+      "Pembaruan sesi otomatis dinonaktifkan. Silakan masuk kembali."
     );
-
-    if (data.accessToken) {
-      setInMemoryAccessToken(data.accessToken);
-    }
-
-    return { user: data.user };
   },
 
   /**
@@ -885,28 +869,14 @@ export const weeklyMeetingApi = {
       );
     }
 
-    // Handle token refresh if 401
+    // Handle 401 Unauthorized
     if (response.status === 401) {
-      const refreshed = await authApi.refresh().catch(() => null);
-      if (refreshed) {
-        const freshToken = getInMemoryAccessToken();
-        if (freshToken) {
-          headers["Authorization"] = `Bearer ${freshToken}`;
-        }
-        try {
-          response = await fetch(url, {
-            method: "GET",
-            headers,
-            credentials: "include",
-          });
-        } catch {
-          throw new ApiClientError(
-            0,
-            "NETWORK_ERROR",
-            "Gagal terhubung ke server saat memuat foto."
-          );
-        }
-      }
+      notifyUnauthorized();
+      throw new ApiClientError(
+        401,
+        "UNAUTHENTICATED",
+        "Sesi Anda telah kedaluwarsa. Silakan masuk kembali."
+      );
     }
 
     if (!response.ok) {
@@ -962,26 +932,12 @@ export const weeklyMeetingApi = {
     }
 
     if (response.status === 401) {
-      const refreshed = await authApi.refresh().catch(() => null);
-      if (refreshed) {
-        const freshToken = getInMemoryAccessToken();
-        if (freshToken) {
-          headers["Authorization"] = `Bearer ${freshToken}`;
-        }
-        try {
-          response = await fetch(url, {
-            method: "GET",
-            headers,
-            credentials: "include",
-          });
-        } catch {
-          throw new ApiClientError(
-            0,
-            "NETWORK_ERROR",
-            "Gagal terhubung ke server saat mengunduh dokumen."
-          );
-        }
-      }
+      notifyUnauthorized();
+      throw new ApiClientError(
+        401,
+        "UNAUTHENTICATED",
+        "Sesi Anda telah kedaluwarsa. Silakan masuk kembali."
+      );
     }
 
     if (!response.ok) {

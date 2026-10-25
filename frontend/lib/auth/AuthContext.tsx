@@ -9,7 +9,12 @@ import React, {
   useMemo,
 } from "react";
 import type { AuthUser, LoginCredentials, AuthState } from "@/types";
-import { authApi, ApiClientError } from "@/lib/api-client";
+import {
+  authApi,
+  ApiClientError,
+  setUnauthorizedHandler,
+  setInMemoryAccessToken,
+} from "@/lib/api-client";
 
 export interface AuthContextType extends AuthState {
   login: (credentials: LoginCredentials) => Promise<AuthUser>;
@@ -26,11 +31,38 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const isAuthenticated = Boolean(user);
 
   /**
-   * Tries to restore authentication on initial mount or page refresh:
+   * Centralized unauthorized handler triggered by API client on HTTP 401.
+   * Immediately clears local user state and in-memory token.
+   */
+  const handleUnauthorized = useCallback(() => {
+    setUser(null);
+    setInMemoryAccessToken(null);
+  }, []);
+
+  useEffect(() => {
+    setUnauthorizedHandler(handleUnauthorized);
+
+    const onUnauthorizedEvent = () => {
+      handleUnauthorized();
+    };
+
+    if (typeof window !== "undefined") {
+      window.addEventListener("auth:unauthorized", onUnauthorizedEvent);
+    }
+
+    return () => {
+      setUnauthorizedHandler(null);
+      if (typeof window !== "undefined") {
+        window.removeEventListener("auth:unauthorized", onUnauthorizedEvent);
+      }
+    };
+  }, [handleUnauthorized]);
+
+  /**
+   * Validates authentication on initial mount or page refresh:
    * 1. Attempt GET /api/auth/me (validates existing access_token cookie)
-   * 2. If 401/error, attempt POST /api/auth/refresh (uses HttpOnly refresh_token cookie)
-   * 3. If refresh succeeds, user is authenticated
-   * 4. If refresh fails, user is unauthenticated
+   * 2. If valid, user is authenticated
+   * 3. If invalid/expired/missing (401), user is unauthenticated (no auto-refresh)
    */
   useEffect(() => {
     let isMounted = true;
@@ -42,17 +74,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setUser(meUser);
         }
       } catch {
-        // Access token missing or expired, attempt refresh
-        try {
-          const { user: refreshedUser } = await authApi.refresh();
-          if (isMounted) {
-            setUser(refreshedUser);
-          }
-        } catch {
-          if (isMounted) {
-            setUser(null);
-          }
+        // Access token missing, expired, or invalid. Auto-refresh is disabled.
+        if (isMounted) {
+          setUser(null);
         }
+        setInMemoryAccessToken(null);
       } finally {
         if (isMounted) {
           setIsLoading(false);
@@ -87,21 +113,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       console.warn("[Auth] Logout request warning:", err instanceof ApiClientError ? err.message : err);
     } finally {
       setUser(null);
+      setInMemoryAccessToken(null);
     }
   }, []);
 
   /**
-   * Manually trigger session refresh
+   * Session refresh method (deprecated: auto-refresh disabled per requirements)
    */
   const refreshSession = useCallback(async (): Promise<AuthUser | null> => {
-    try {
-      const { user: refreshedUser } = await authApi.refresh();
-      setUser(refreshedUser);
-      return refreshedUser;
-    } catch {
-      setUser(null);
-      return null;
-    }
+    setUser(null);
+    setInMemoryAccessToken(null);
+    return null;
   }, []);
 
   const value = useMemo(
