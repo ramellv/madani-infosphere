@@ -17,7 +17,7 @@ const authController = require('../controllers/auth.controller');
 const authenticate = require('../middleware/authenticate');
 const requireRole = require('../middleware/requireRole');
 const { loginRateLimiter } = require('../middleware/rateLimit');
-const { ROLE_ID } = require('../constants/roles');
+const { VALID_ROLE_IDS, ADMIN_EQUIVALENT_ROLE_IDS } = require('../constants/roles');
 
 const router = Router();
 
@@ -31,15 +31,20 @@ router.post('/refresh', authController.refresh);
 router.post('/logout', authController.logout);
 
 // GET /api/auth/me
-router.get('/me', authenticate, authController.me);
+router.get('/me', authenticate, requireRole(...VALID_ROLE_IDS), authController.me);
 
-// Verification route for role guard testing (AC-1.14 / TC-1.13)
-router.get('/admin-check', authenticate, requireRole(ROLE_ID.ADMIN), (_req, res) => {
-  res.status(200).json({
-    data: {
-      message: 'Akses admin diizinkan.',
-    },
-  });
-});
+// Verification route for operational admin role guard testing (Admin & Super Admin)
+router.get(
+  '/admin-check',
+  authenticate,
+  requireRole(...ADMIN_EQUIVALENT_ROLE_IDS),
+  (_req, res) => {
+    res.status(200).json({
+      data: {
+        message: 'Akses admin diizinkan.',
+      },
+    });
+  }
+);
 
 module.exports = router;

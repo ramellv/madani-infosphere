@@ -19,13 +19,13 @@ const { Router } = require('express');
 const userController = require('../controllers/user.controller');
 const authenticate = require('../middleware/authenticate');
 const requireRole = require('../middleware/requireRole');
-const { ROLE_ID } = require('../constants/roles');
+const { SYSTEM_MANAGEMENT_ROLE_IDS } = require('../constants/roles');
 
 const router = Router();
 
-// Apply auth and Admin authorization to all user management routes
+// Apply auth and Super Admin (Kelola Sistem) authorization to all user management routes
 router.use(authenticate);
-router.use(requireRole(ROLE_ID.ADMIN));
+router.use(requireRole(...SYSTEM_MANAGEMENT_ROLE_IDS));
 
 router.get('/', userController.getUsers);
 router.get('/:id', userController.getUserById);

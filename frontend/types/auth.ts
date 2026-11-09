@@ -1,3 +1,5 @@
+export { ROLE_ID, ROLE_NAME, type RoleId, type RoleName } from "@/lib/auth/roles";
+
 export interface AuthUserRole {
   role_id: number;
   role_name: string;

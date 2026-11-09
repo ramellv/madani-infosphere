@@ -72,3 +72,13 @@ export interface UserResetPasswordResponse {
   message: string;
   user: SystemUser;
 }
+
+export interface ChangePasswordPayload {
+  current_password: string;
+  new_password: string;
+  confirm_password: string;
+}
+
+export interface ChangePasswordResponse {
+  message: string;
+}

@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, Suspense } from "react";
 import Image from "next/image";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { ApiClientError } from "@/lib/api-client";
 import {
@@ -15,8 +15,10 @@ import {
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export default function LoginPage() {
+function LoginFormContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const isPasswordUpdated = searchParams.get("status") === "password_updated";
   const { login, isAuthenticated, isLoading } = useAuth();
 
   const [email, setEmail] = useState("");
@@ -155,6 +157,18 @@ export default function LoginPage() {
             </p>
           </div>
 
+          {/* Alert for Successful Self Password Change */}
+          {isPasswordUpdated && !generalError && (
+            <div className="mb-6 animate-fadeIn">
+              <InlineAlert
+                variant="success"
+                title="Kata Sandi Berhasil Diperbarui"
+              >
+                Kata sandi Anda telah berhasil diubah. Silakan masuk menggunakan kata sandi baru Anda.
+              </InlineAlert>
+            </div>
+          )}
+
           {/* Inline Alert for General / Server Errors */}
           {generalError && (
             <div className="mb-6 animate-fadeIn">
@@ -245,5 +259,13 @@ export default function LoginPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-white" />}>
+      <LoginFormContent />
+    </Suspense>
   );
 }

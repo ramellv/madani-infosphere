@@ -9,7 +9,8 @@ import { cn } from "@/lib/utils";
 export interface UserProfileSummary {
   name: string;
   email: string;
-  role: "ADMIN" | "STAFF" | string;
+  role: "ADMIN" | "STAFF" | "SUPER ADMIN" | string;
+  roleId?: number;
   avatarUrl?: string;
 }
 
@@ -67,7 +68,24 @@ export function AvatarMenu({
 
   if (!isOpen) return null;
 
-  const isAdmin = user.role.toUpperCase() === "ADMIN";
+  const isSuperAdminUser =
+    user.roleId === 3 ||
+    user.role.toUpperCase() === "SUPER ADMIN" ||
+    user.role.toUpperCase() === "SUPER_ADMIN";
+  const isAdminUser =
+    user.roleId === 1 || user.role.toUpperCase() === "ADMIN";
+  const isStaffUser =
+    user.roleId === 2 || user.role.toUpperCase() === "STAFF";
+
+  const badgeVariant: "admin" | "info" | "primary" | "neutral" =
+    isSuperAdminUser
+      ? "admin"
+      : isAdminUser
+      ? "info"
+      : isStaffUser
+      ? "primary"
+      : "neutral";
+
   const initials = user.name
     ? user.name
         .split(" ")
@@ -113,7 +131,7 @@ export function AvatarMenu({
             <span className="font-heading font-semibold text-text-primary text-sm sm:text-base truncate">
               {user.name}
             </span>
-            <Badge variant="admin" size="sm" className="shrink-0 text-[10px]">
+            <Badge variant={badgeVariant} size="sm" className="shrink-0 text-[10px]">
               {user.role}
             </Badge>
           </div>
@@ -151,37 +169,35 @@ export function AvatarMenu({
           <span className="font-sans font-medium">Pengaturan</span>
         </Link>
 
-        {isAdmin && (
-          <>
-            <Link
-              href={adminPanelHref}
-              role="menuitem"
-              onClick={onClose}
-              className="flex items-center justify-between px-3 py-2.5 rounded-lg text-sm text-text-primary hover:bg-[#F8FBF0] hover:text-brown transition-colors group"
-            >
-              <div className="flex items-center gap-3">
-                {/* Shield Icon */}
-                <svg
-                  className="w-4 h-4 text-gray-500 group-hover:text-brown transition-colors shrink-0"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                  aria-hidden="true"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="1.8"
-                    d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"
-                  />
-                </svg>
-                <span className="font-sans font-medium">Kelola Sistem</span>
-              </div>
-              <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-amber-100 text-amber-800 tracking-wider">
-                ADMIN
-              </span>
-            </Link>
-          </>
+        {isSuperAdminUser && (
+          <Link
+            href={adminPanelHref}
+            role="menuitem"
+            onClick={onClose}
+            className="flex items-center justify-between px-3 py-2.5 rounded-lg text-sm text-text-primary hover:bg-[#F8FBF0] hover:text-brown transition-colors group"
+          >
+            <div className="flex items-center gap-3">
+              {/* Shield Icon */}
+              <svg
+                className="w-4 h-4 text-gray-500 group-hover:text-brown transition-colors shrink-0"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth="1.8"
+                  d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"
+                />
+              </svg>
+              <span className="font-sans font-medium">Kelola Sistem</span>
+            </div>
+            <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-amber-100 text-amber-800 tracking-wider">
+              SUPER ADMIN
+            </span>
+          </Link>
         )}
       </div>
 

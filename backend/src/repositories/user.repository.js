@@ -110,7 +110,7 @@ async function findAll() {
     FROM users u
     JOIN roles r ON u.role_id = r.role_id
     JOIN divisions d ON u.division_id = d.division_id
-    LEFT JOIN documents doc ON u.user_id = doc.user_id
+    LEFT JOIN documents doc ON u.user_id = doc.user_id AND doc.deleted_at IS NULL
     GROUP BY u.user_id
     ORDER BY u.user_id ASC
   `;
@@ -162,7 +162,7 @@ async function findByIdWithDetails(userId) {
     FROM users u
     JOIN roles r ON u.role_id = r.role_id
     JOIN divisions d ON u.division_id = d.division_id
-    LEFT JOIN documents doc ON u.user_id = doc.user_id
+    LEFT JOIN documents doc ON u.user_id = doc.user_id AND doc.deleted_at IS NULL
     WHERE u.user_id = ?
     GROUP BY u.user_id
     LIMIT 1
@@ -194,6 +194,113 @@ async function findByIdWithDetails(userId) {
 }
 
 /**
+ * Acquires an exclusive row-level lock (`FOR UPDATE`) on a specific role row in `roles`.
+ * Used as the first lock in user role/status mutation transactions to serialize concurrent
+ * Super Admin mutations in deterministic order without deadlocks.
+ *
+ * @param {number} roleId
+ * @param {import('mysql2/promise').PoolConnection} connection
+ * @returns {Promise<{ role_id: number, role_name: string }|null>}
+ */
+async function lockRoleById(roleId, connection) {
+  const db = connection || pool;
+  const query = `
+    SELECT
+      role_id,
+      role_name
+    FROM roles
+    WHERE role_id = ?
+    LIMIT 1
+    FOR UPDATE
+  `;
+  const [rows] = await db.query(query, [roleId]);
+  return rows[0] || null;
+}
+
+/**
+ * Finds and locks a user row by ID (`FOR UPDATE`) within a transaction.
+ * Never selects hashed_password.
+ *
+ * @param {number} userId
+ * @param {import('mysql2/promise').PoolConnection} connection
+ * @returns {Promise<object|null>}
+ */
+async function findByIdForUpdate(userId, connection) {
+  const db = connection || pool;
+  const query = `
+    SELECT
+      user_id,
+      division_id,
+      role_id,
+      full_name,
+      email,
+      is_active
+    FROM users
+    WHERE user_id = ?
+    LIMIT 1
+    FOR UPDATE
+  `;
+  const [rows] = await db.query(query, [userId]);
+  return rows[0] || null;
+}
+
+/**
+ * Finds minimal authentication credential fields (`user_id`, `division_id`, `role_id`,
+ * `is_active`, `hashed_password`) by `user_id` strictly for internal password verification.
+ * Supports optional `FOR UPDATE` locking inside an active transaction.
+ * Never expose the returned `hashed_password` outside the calling auth/account service.
+ *
+ * @param {number} userId
+ * @param {import('mysql2/promise').PoolConnection|null} [connection=null]
+ * @param {object} [options]
+ * @param {boolean} [options.forUpdate=false]
+ * @returns {Promise<object|null>}
+ */
+async function findAuthCredentialsById(
+  userId,
+  connection = null,
+  { forUpdate = false } = {}
+) {
+  const db = connection || pool;
+  const lockClause = forUpdate ? '\n    FOR UPDATE' : '';
+  const query = `
+    SELECT
+      user_id,
+      division_id,
+      role_id,
+      is_active,
+      hashed_password
+    FROM users
+    WHERE user_id = ?
+    LIMIT 1${lockClause}
+  `;
+  const [rows] = await db.query(query, [userId]);
+  return rows[0] || null;
+}
+
+/**
+ * Locks all currently active user rows holding a given role_id (`FOR UPDATE`)
+ * in deterministic ascending `user_id` order and returns their numeric user_ids.
+ *
+ * @param {number} roleId
+ * @param {import('mysql2/promise').PoolConnection} connection
+ * @returns {Promise<Array<number>>}
+ */
+async function lockActiveUserIdsByRole(roleId, connection) {
+  const db = connection || pool;
+  const query = `
+    SELECT user_id
+    FROM users
+    WHERE role_id = ?
+      AND is_active = 1
+    ORDER BY user_id ASC
+    FOR UPDATE
+  `;
+  const [rows] = await db.query(query, [roleId]);
+  return rows.map((row) => Number(row.user_id));
+}
+
+/**
  * Creates a new user record.
  *
  * @param {object} params
@@ -203,14 +310,19 @@ async function findByIdWithDetails(userId) {
  * @param {number} params.role_id
  * @param {string} params.hashed_password
  * @param {number|boolean} [params.is_active=1]
+ * @param {import('mysql2/promise').PoolConnection|null} [connection=null]
  * @returns {Promise<number>} Inserted user_id
  */
-async function create({ full_name, email, division_id, role_id, hashed_password, is_active = 1 }) {
+async function create(
+  { full_name, email, division_id, role_id, hashed_password, is_active = 1 },
+  connection = null
+) {
+  const db = connection || pool;
   const query = `
     INSERT INTO users (full_name, email, division_id, role_id, hashed_password, is_active)
     VALUES (?, ?, ?, ?, ?, ?)
   `;
-  const [result] = await pool.query(query, [
+  const [result] = await db.query(query, [
     full_name.trim(),
     email.trim().toLowerCase(),
     division_id,
@@ -223,21 +335,24 @@ async function create({ full_name, email, division_id, role_id, hashed_password,
 
 /**
  * Updates full_name, division_id, and role_id of a user.
+ * Never modifies hashed_password.
  *
  * @param {number} userId
  * @param {object} params
  * @param {string} params.full_name
  * @param {number} params.division_id
  * @param {number} params.role_id
+ * @param {import('mysql2/promise').PoolConnection|null} [connection=null]
  * @returns {Promise<boolean>}
  */
-async function update(userId, { full_name, division_id, role_id }) {
+async function update(userId, { full_name, division_id, role_id }, connection = null) {
+  const db = connection || pool;
   const query = `
     UPDATE users
     SET full_name = ?, division_id = ?, role_id = ?
     WHERE user_id = ?
   `;
-  const [result] = await pool.query(query, [
+  const [result] = await db.query(query, [
     full_name.trim(),
     division_id,
     role_id,
@@ -248,18 +363,21 @@ async function update(userId, { full_name, division_id, role_id }) {
 
 /**
  * Updates active status (is_active) of a user.
+ * Never modifies hashed_password.
  *
  * @param {number} userId
  * @param {boolean|number} isActive
+ * @param {import('mysql2/promise').PoolConnection|null} [connection=null]
  * @returns {Promise<boolean>}
  */
-async function updateStatus(userId, isActive) {
+async function updateStatus(userId, isActive, connection = null) {
+  const db = connection || pool;
   const query = `
     UPDATE users
     SET is_active = ?
     WHERE user_id = ?
   `;
-  const [result] = await pool.query(query, [isActive ? 1 : 0, userId]);
+  const [result] = await db.query(query, [isActive ? 1 : 0, userId]);
   return result.affectedRows > 0;
 }
 
@@ -268,15 +386,17 @@ async function updateStatus(userId, isActive) {
  *
  * @param {number} userId
  * @param {string} hashedPassword
+ * @param {import('mysql2/promise').PoolConnection|null} [connection=null]
  * @returns {Promise<boolean>}
  */
-async function updatePassword(userId, hashedPassword) {
+async function updatePassword(userId, hashedPassword, connection = null) {
+  const db = connection || pool;
   const query = `
     UPDATE users
     SET hashed_password = ?
     WHERE user_id = ?
   `;
-  const [result] = await pool.query(query, [hashedPassword, userId]);
+  const [result] = await db.query(query, [hashedPassword, userId]);
   return result.affectedRows > 0;
 }
 
@@ -299,6 +419,10 @@ module.exports = {
   findByEmail,
   findById,
   findByIdWithDetails,
+  findByIdForUpdate,
+  findAuthCredentialsById,
+  lockRoleById,
+  lockActiveUserIdsByRole,
   findAll,
   create,
   update,

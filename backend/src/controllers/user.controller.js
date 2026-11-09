@@ -66,11 +66,11 @@ const resetPasswordSchema = z.object({
 
 /**
  * GET /api/users
- * Admin only. Retrieves all users.
+ * Super Admin only. Retrieves all users.
  */
-async function getUsers(_req, res, next) {
+async function getUsers(req, res, next) {
   try {
-    const users = await userService.getAllUsers();
+    const users = await userService.getAllUsers(req.user);
     res.status(200).json({
       data: users,
     });
@@ -81,11 +81,11 @@ async function getUsers(_req, res, next) {
 
 /**
  * GET /api/users/:id
- * Admin only. Retrieves single user details.
+ * Super Admin only. Retrieves single user details.
  */
 async function getUserById(req, res, next) {
   try {
-    const user = await userService.getUserById(req.params.id);
+    const user = await userService.getUserById(req.params.id, req.user);
     res.status(200).json({
       data: user,
     });
@@ -96,7 +96,7 @@ async function getUserById(req, res, next) {
 
 /**
  * POST /api/users
- * Admin only. Creates a new user.
+ * Super Admin only. Creates a new user.
  */
 async function createUser(req, res, next) {
   try {
@@ -109,7 +109,16 @@ async function createUser(req, res, next) {
       throw new AppError('VALIDATION_ERROR', 400, 'Validasi pembuatan pengguna gagal.', details);
     }
 
-    const created = await userService.createUser(parseResult.data);
+    const requestContext = {
+      ip: req.ip,
+      userAgent: req.headers['user-agent'],
+    };
+
+    const created = await userService.createUser(
+      parseResult.data,
+      req.user,
+      requestContext
+    );
     res.status(201).json({
       data: created,
     });
@@ -120,7 +129,7 @@ async function createUser(req, res, next) {
 
 /**
  * PUT /api/users/:id
- * Admin only. Updates an existing user.
+ * Super Admin only. Updates an existing user.
  */
 async function updateUser(req, res, next) {
   try {
@@ -133,10 +142,16 @@ async function updateUser(req, res, next) {
       throw new AppError('VALIDATION_ERROR', 400, 'Validasi pembaruan pengguna gagal.', details);
     }
 
+    const requestContext = {
+      ip: req.ip,
+      userAgent: req.headers['user-agent'],
+    };
+
     const updated = await userService.updateUser(
       req.params.id,
       parseResult.data,
-      req.user ? req.user.user_id : null
+      req.user,
+      requestContext
     );
 
     res.status(200).json({
@@ -149,7 +164,7 @@ async function updateUser(req, res, next) {
 
 /**
  * PATCH /api/users/:id/status
- * Admin only. Activates or deactivates user account.
+ * Super Admin only. Activates or deactivates user account.
  */
 async function updateUserStatus(req, res, next) {
   try {
@@ -162,10 +177,16 @@ async function updateUserStatus(req, res, next) {
       throw new AppError('VALIDATION_ERROR', 400, 'Validasi status pengguna gagal.', details);
     }
 
+    const requestContext = {
+      ip: req.ip,
+      userAgent: req.headers['user-agent'],
+    };
+
     const updated = await userService.updateUserStatus(
       req.params.id,
       parseResult.data.is_active,
-      req.user ? req.user.user_id : null
+      req.user,
+      requestContext
     );
 
     res.status(200).json({
@@ -178,7 +199,7 @@ async function updateUserStatus(req, res, next) {
 
 /**
  * POST /api/users/:id/reset-password
- * Admin only. Resets a user's password.
+ * Super Admin only. Resets a user's password.
  */
 async function resetPassword(req, res, next) {
   try {
@@ -196,9 +217,16 @@ async function resetPassword(req, res, next) {
       throw new AppError('VALIDATION_ERROR', 400, 'Validasi reset kata sandi gagal.', details);
     }
 
+    const requestContext = {
+      ip: req.ip,
+      userAgent: req.headers['user-agent'],
+    };
+
     const updated = await userService.resetUserPassword(
       req.params.id,
-      parseResult.data.new_password
+      parseResult.data.new_password,
+      req.user,
+      requestContext
     );
 
     res.status(200).json({

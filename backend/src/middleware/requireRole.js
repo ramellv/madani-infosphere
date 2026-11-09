@@ -13,7 +13,7 @@ const { AppError } = require('./errorHandler');
 
 function requireRole(...allowedRoleIds) {
   return (req, _res, next) => {
-    if (!req.user || req.user.role_id === undefined) {
+    if (!req.user || !Number.isInteger(req.user.role_id)) {
       return next(new AppError('UNAUTHENTICATED', 401, 'Autentikasi diperlukan.'));
     }
 

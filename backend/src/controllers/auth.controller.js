@@ -7,6 +7,7 @@
 
 const { z } = require('zod');
 const authService = require('../services/auth.service');
+const authenticate = require('../middleware/authenticate');
 const {
   setAuthCookies,
   setAccessTokenCookie,
@@ -45,7 +46,7 @@ async function login(req, res, next) {
     const { email, password } = parseResult.data;
     const userAgent = req.headers['user-agent'];
 
-    const { user, accessToken, refreshToken } = await authService.login({
+    const { user, accessToken, refreshToken, sessionId } = await authService.login({
       email,
       password,
       userAgent,
@@ -80,8 +81,10 @@ async function refresh(req, res, next) {
         },
       });
     } catch (err) {
-      // Clear cookies whenever refresh fails (SESSION_INVALID or ACCOUNT_INACTIVE)
-      clearAuthCookies(res);
+      // Clear cookies when session/account is invalid or unauthorized (do not wipe on transient 503 DB failure)
+      if (err instanceof AppError && (err.status === 401 || err.status === 403)) {
+        clearAuthCookies(res);
+      }
       throw err;
     }
   } catch (err) {
@@ -95,10 +98,11 @@ async function refresh(req, res, next) {
 async function logout(req, res, next) {
   try {
     const rawRefreshToken = req.cookies ? req.cookies.refresh_token : undefined;
+    const rawAccessToken = authenticate.extractAccessToken(req);
 
-    // Idempotent: ignore errors during session deletion
+    // Idempotent: revoke session
     try {
-      await authService.logout(rawRefreshToken);
+      await authService.logout(rawRefreshToken, rawAccessToken);
     } catch (err) {
       console.error('[auth] Error saat menghapus sesi pada logout:', err.message);
     }
@@ -120,7 +124,10 @@ async function logout(req, res, next) {
  */
 async function me(req, res, next) {
   try {
-    const user = await authService.getMe(req.user.user_id);
+    // Reuse fresh live user already loaded by `authenticate` on this request to avoid duplicate SELECT
+    const user = req.authSafeUser
+      ? req.authSafeUser
+      : await authService.getMe(req.user.user_id);
 
     res.status(200).json({
       data: {

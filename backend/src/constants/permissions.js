@@ -5,8 +5,8 @@
  * Module definitions and Staff Division-Section authorization matrix (Module 4A).
  *
  * Rules:
- * - Admin (role_id: 1) has universal authorization across all modules and sections.
- * - Staff (role_id: 2) upload authorization is strictly governed by their division_id.
+ * - Admin (role_id: 1) and Super Admin (role_id: 3) have universal document authorization across all modules and sections.
+ * - Staff (role_id: 2) upload, edit, and single-document reindex authorization is strictly governed by their division_id.
  * - Program:
  *     Div 1 (Tim Hutan dan Iklim)           -> Section 1 (Hutan dan Iklim)
  *     Div 2 (Tim Komoditas Berkelanjutan)   -> Section 2 (Komoditas Berkelanjutan)
@@ -39,7 +39,47 @@ const DIVISION_SECTION_PERMISSIONS = Object.freeze({
   10: [],
 });
 
+/**
+ * Resolves the list of allowed document section IDs for a Staff user's division.
+ * Explicitly respects empty arrays (such as Division 10 Direksi -> []) without
+ * falling back when a division is configured as read-only.
+ *
+ * @param {object} [params]
+ * @param {number|null} [params.divisionId]
+ * @param {number|null} [params.fallbackSectionId]
+ * @returns {Array<number>}
+ */
+function getAllowedSectionsForStaff({ divisionId, fallbackSectionId = null } = {}) {
+  if (
+    Number.isInteger(divisionId) &&
+    Object.prototype.hasOwnProperty.call(DIVISION_SECTION_PERMISSIONS, divisionId)
+  ) {
+    return DIVISION_SECTION_PERMISSIONS[divisionId];
+  }
+
+  if (Number.isInteger(fallbackSectionId) && fallbackSectionId > 0) {
+    return [fallbackSectionId];
+  }
+
+  return [];
+}
+
+/**
+ * Checks whether a Staff user's division has at least one upload-capable section.
+ * Returns false for read-only Staff divisions (such as Direksi, division_id = 10).
+ *
+ * @param {object} [params]
+ * @param {number|null} [params.divisionId]
+ * @param {number|null} [params.fallbackSectionId]
+ * @returns {boolean}
+ */
+function hasAnyUploadSectionForStaff({ divisionId, fallbackSectionId = null } = {}) {
+  return getAllowedSectionsForStaff({ divisionId, fallbackSectionId }).length > 0;
+}
+
 module.exports = {
   ALLOWED_MODULES,
   DIVISION_SECTION_PERMISSIONS,
+  getAllowedSectionsForStaff,
+  hasAnyUploadSectionForStaff,
 };
