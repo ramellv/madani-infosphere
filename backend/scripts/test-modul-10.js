@@ -37,7 +37,7 @@ const pool = require('../src/db/pool');
 const env = require('../src/config/env');
 const { signAccessToken } = require('../src/utils/tokens');
 const { ROLE_ID } = require('../src/constants/roles');
-const { assertTestDatabaseIsolated } = require('../src/utils/testGuard');
+const { assertTestDatabaseIsolated, REQUIRED_TEST_DB } = require('../src/utils/testGuard');
 
 let server;
 let baseUrl;
@@ -192,7 +192,7 @@ async function runTests() {
     console.log('[SCENARIO 1] Safety Preflight & Test Database Isolation...');
     const isolation = await assertTestDatabaseIsolated(pool);
     assert(
-      isolation.activeDb === 'madani_infosphere_test',
+      isolation.activeDb === REQUIRED_TEST_DB,
       `Active database strictly locked to isolated test DB: "${isolation.activeDb}".`
     );
 

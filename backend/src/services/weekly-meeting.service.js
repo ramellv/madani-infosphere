@@ -108,6 +108,16 @@ async function createWeeklyMeeting({ user, body, files = [] }) {
   try {
     validateCreateMeeting(body);
 
+    const hasEvidence = files.length > 0 || body.has_document === 'true' || body.has_document === true;
+    if (!hasEvidence) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        400,
+        'Minimal satu file bukti (foto dokumentasi atau dokumen notulensi) wajib dilampirkan.',
+        [{ field: 'photos', message: 'Minimal satu file bukti (foto dokumentasi atau dokumen notulensi) wajib dilampirkan.' }]
+      );
+    }
+
     if (files.length > MAX_PHOTO_COUNT) {
       throw new AppError(
         'VALIDATION_ERROR',
@@ -207,6 +217,19 @@ async function updateWeeklyMeeting({ meetingId, user, body, files = [] }) {
       400,
       `Total foto untuk satu pertemuan tidak boleh melebihi ${MAX_PHOTO_COUNT} foto.`,
       [{ field: 'photos', message: `Maksimal ${MAX_PHOTO_COUNT} foto per pertemuan.` }]
+    );
+  }
+
+  // Prevent stripping all evidence from meetings that previously had evidence
+  const existingDoc = await meetingDocumentRepository.findByMeetingId(parsedId);
+  const hadEvidence = currentPhotos.length > 0 || Boolean(existingDoc);
+  if (hadEvidence && remainingPhotosCount === 0 && files.length === 0 && !existingDoc) {
+    await cleanupUploadedFiles(files);
+    throw new AppError(
+      'VALIDATION_ERROR',
+      400,
+      'Catatan rapat wajib mempertahankan minimal 1 file bukti (foto dokumentasi atau dokumen notulensi).',
+      [{ field: 'photos', message: 'Tidak dapat menghapus seluruh foto karena rapat belum memiliki dokumen notulensi pengganti.' }]
     );
   }
 

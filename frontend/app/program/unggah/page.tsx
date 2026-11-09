@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useMemo, Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
-import { useAuth } from "@/lib/auth";
+import { useAuth, isStaff } from "@/lib/auth";
 import {
   ProtectedRoute,
   TopNavbar,
@@ -23,7 +23,7 @@ function UploadDocumentContent() {
   const initialSectionId = sectionParam ? parseInt(sectionParam, 10) : null;
 
   const [sections, setSections] = useState<Section[]>([]);
-  const isStaff = user?.role?.role_id === 2;
+  const isStaffUser = isStaff(user);
 
   useEffect(() => {
     let isMounted = true;
@@ -46,12 +46,12 @@ function UploadDocumentContent() {
       const match = sections.find((s) => s.section_id === initialSectionId);
       if (match) return match;
     }
-    if (isStaff && user?.division?.section_id) {
+    if (isStaffUser && user?.division?.section_id) {
       const match = sections.find((s) => s.section_id === user.division.section_id);
       if (match) return match;
     }
     return sections[0] || null;
-  }, [sections, initialSectionId, isStaff, user]);
+  }, [sections, initialSectionId, isStaffUser, user]);
 
   const sectionName = activeSection?.section_name || "Program";
 
@@ -65,6 +65,7 @@ function UploadDocumentContent() {
                   name: user.full_name,
                   email: user.email,
                   role: user.role.role_name.toUpperCase(),
+                  roleId: user.role.role_id,
                 }
               : null
           }
@@ -125,6 +126,7 @@ function UploadDocumentContent() {
             <div className="mt-2 w-full">
               <DocumentForm
                 mode="upload"
+                module="program"
                 initialSectionId={activeSection?.section_id ?? initialSectionId}
                 onCancel={() => {
                   if (activeSection) {

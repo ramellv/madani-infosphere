@@ -5,10 +5,15 @@
  * Automated test suite for Module 5A: Category & Tag Management (Kelola Sistem).
  */
 
+// Force test environment mode before any module loading
+process.env.NODE_ENV = 'test';
+
 const http = require('http');
 const app = require('../src/app');
+const pool = require('../src/db/pool');
 const { signAccessToken } = require('../src/utils/tokens');
 const { ROLE_ID } = require('../src/constants/roles');
+const { assertTestDatabaseIsolated } = require('../src/utils/testGuard');
 
 let server;
 let baseUrl;
@@ -53,6 +58,9 @@ async function run() {
   console.log('RUNNING MODULE 5A: CATEGORY & TAG MANAGEMENT TEST SUITE');
   console.log('===============================================================\n');
 
+  // 0. Preflight safety guard: enforce test isolation before any server or DB access
+  await assertTestDatabaseIsolated(pool);
+
   // Start temporary test server
   await new Promise((resolve) => {
     server = http.createServer(app);
@@ -65,7 +73,8 @@ async function run() {
   });
 
   try {
-    const adminToken = signAccessToken({ userId: 1, roleId: ROLE_ID.ADMIN });
+    const superAdminToken = signAccessToken({ userId: 1, roleId: ROLE_ID.SUPER_ADMIN });
+    const adminToken = signAccessToken({ userId: 11, roleId: ROLE_ID.ADMIN });
     const staffToken = signAccessToken({ userId: 12, roleId: ROLE_ID.STAFF });
 
     // -------------------------------------------------------------
@@ -79,6 +88,7 @@ async function run() {
     const unauthTag = await request('/api/tags');
     assert(unauthTag.status === 401, 'Unauthenticated GET /api/tags returns 401');
 
+    // Staff role guards: mutations forbidden (403)
     const staffPostCat = await request('/api/categories', {
       method: 'POST',
       token: staffToken,
@@ -119,6 +129,21 @@ async function run() {
     });
     assert(staffDelTag.status === 403, 'Staff DELETE /api/tags/:id returns 403 FORBIDDEN');
 
+    // Admin role guards: system management mutations forbidden for Admin (403)
+    const adminPostCat = await request('/api/categories', {
+      method: 'POST',
+      token: adminToken,
+      body: { category_name: 'Test Admin Cat' },
+    });
+    assert(adminPostCat.status === 403, 'Admin POST /api/categories returns 403 FORBIDDEN');
+
+    const adminPostTag = await request('/api/tags', {
+      method: 'POST',
+      token: adminToken,
+      body: { tag_name: 'admin_tag' },
+    });
+    assert(adminPostTag.status === 403, 'Admin POST /api/tags returns 403 FORBIDDEN');
+
     // -------------------------------------------------------------
     // Test Group 2: Categories Read & Upload Form Compatibility
     // -------------------------------------------------------------
@@ -141,14 +166,14 @@ async function run() {
     assert(staffGetCats.status === 200, 'Staff GET /api/categories returns 200 (upload form access)');
 
     // -------------------------------------------------------------
-    // Test Group 3: Categories CRUD & Validation
+    // Test Group 3: Categories CRUD & Validation (Super Admin)
     // -------------------------------------------------------------
     console.log('\n--- Test Group 3: Category CRUD & Validation ---');
 
     // Validation: empty name
     const emptyCat = await request('/api/categories', {
       method: 'POST',
-      token: adminToken,
+      token: superAdminToken,
       body: { category_name: '   ' },
     });
     assert(emptyCat.status === 400, 'POST /api/categories with empty name returns 400');
@@ -157,7 +182,7 @@ async function run() {
     // Validation: duplicate name
     const dupCat = await request('/api/categories', {
       method: 'POST',
-      token: adminToken,
+      token: superAdminToken,
       body: { category_name: 'Workplan' },
     });
     assert(dupCat.status === 400, 'POST /api/categories with duplicate name returns 400');
@@ -170,7 +195,7 @@ async function run() {
     const uniqueCatName = `Kategori Uji ${Date.now()}`;
     const createCat = await request('/api/categories', {
       method: 'POST',
-      token: adminToken,
+      token: superAdminToken,
       body: {
         category_name: uniqueCatName,
         description: 'Deskripsi pengujian otomatis Modul 5A',
@@ -185,7 +210,7 @@ async function run() {
     const updatedCatName = `${uniqueCatName} Edit`;
     const updateCat = await request(`/api/categories/${createdCatId}`, {
       method: 'PUT',
-      token: adminToken,
+      token: superAdminToken,
       body: {
         category_name: updatedCatName,
         description: 'Deskripsi telah diperbarui',
@@ -197,7 +222,7 @@ async function run() {
     // Controlled Delete Prevention on Category with documents (Category ID 3 has documents)
     const deleteCatWithDocs = await request('/api/categories/3', {
       method: 'DELETE',
-      token: adminToken,
+      token: superAdminToken,
     });
     assert(deleteCatWithDocs.status === 400, 'DELETE category with linked documents returns 400');
     assert(
@@ -209,7 +234,7 @@ async function run() {
     // Delete newly created empty category
     const deleteEmptyCat = await request(`/api/categories/${createdCatId}`, {
       method: 'DELETE',
-      token: adminToken,
+      token: superAdminToken,
     });
     assert(deleteEmptyCat.status === 200, 'DELETE empty category returns 200 OK');
     assert(deleteEmptyCat.body?.data?.category_id === createdCatId, 'Delete response contains category_id');
@@ -236,14 +261,14 @@ async function run() {
     assert(staffGetTags.status === 200, 'Staff GET /api/tags returns 200 (upload form access)');
 
     // -------------------------------------------------------------
-    // Test Group 5: Tags CRUD & Validation
+    // Test Group 5: Tags CRUD & Validation (Super Admin)
     // -------------------------------------------------------------
     console.log('\n--- Test Group 5: Tag CRUD & Validation ---');
 
     // Validation: empty tag name
     const emptyTag = await request('/api/tags', {
       method: 'POST',
-      token: adminToken,
+      token: superAdminToken,
       body: { tag_name: '   ' },
     });
     assert(emptyTag.status === 400, 'POST /api/tags with empty name returns 400');
@@ -252,7 +277,7 @@ async function run() {
     // Validation: invalid characters
     const specialCharTag = await request('/api/tags', {
       method: 'POST',
-      token: adminToken,
+      token: superAdminToken,
       body: { tag_name: '@@@###$$$' },
     });
     assert(specialCharTag.status === 400, 'POST /api/tags with special characters rejected with 400');
@@ -265,7 +290,7 @@ async function run() {
     // Validation: tag without alphanumeric characters (e.g. underscores only)
     const underscoreOnlyTag = await request('/api/tags', {
       method: 'POST',
-      token: adminToken,
+      token: superAdminToken,
       body: { tag_name: '_____' },
     });
     assert(underscoreOnlyTag.status === 400, 'POST /api/tags without alphanumeric characters rejected with 400');
@@ -273,7 +298,7 @@ async function run() {
     // Validation: duplicate tag name
     const dupTag = await request('/api/tags', {
       method: 'POST',
-      token: adminToken,
+      token: superAdminToken,
       body: { tag_name: 'emisi' },
     });
     assert(dupTag.status === 400, 'POST /api/tags with duplicate name returns 400');
@@ -286,7 +311,7 @@ async function run() {
     const uniqueTagName = `tag_uji_${Date.now()}`;
     const createTag = await request('/api/tags', {
       method: 'POST',
-      token: adminToken,
+      token: superAdminToken,
       body: { tag_name: uniqueTagName },
     });
     assert(createTag.status === 201, 'POST /api/tags creates new tag (201)');
@@ -298,7 +323,7 @@ async function run() {
     const updatedTagName = `${uniqueTagName}_rev`;
     const updateTag = await request(`/api/tags/${createdTagId}`, {
       method: 'PUT',
-      token: adminToken,
+      token: superAdminToken,
       body: { tag_name: updatedTagName },
     });
     assert(updateTag.status === 200, 'PUT /api/tags/:id updates tag (200)');
@@ -307,7 +332,7 @@ async function run() {
     // Delete created tag
     const deleteTag = await request(`/api/tags/${createdTagId}`, {
       method: 'DELETE',
-      token: adminToken,
+      token: superAdminToken,
     });
     assert(deleteTag.status === 200, 'DELETE tag returns 200 OK');
     assert(deleteTag.body?.data?.tag_id === createdTagId, 'Delete response contains tag_id');
@@ -333,6 +358,7 @@ async function run() {
     if (server) {
       server.close();
     }
+    await pool.end().catch(() => {});
   }
 
   console.log('\n===============================================================');
@@ -346,8 +372,9 @@ async function run() {
   }
 }
 
-run().catch((err) => {
+run().catch(async (err) => {
   console.error('Fatal test error:', err);
   if (server) server.close();
+  await pool.end().catch(() => {});
   process.exit(1);
 });

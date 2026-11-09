@@ -3,7 +3,7 @@
 import React, { useMemo, Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
-import { useAuth } from "@/lib/auth";
+import { useAuth, isAdminEquivalent, isStaff } from "@/lib/auth";
 import {
   ProtectedRoute,
   TopNavbar,
@@ -61,15 +61,15 @@ function UploadSopContent() {
   const activeMeta = isValidSection && parsedSectionId ? VALID_SOP_SECTIONS[parsedSectionId] : null;
 
   // Evaluate user upload permission matching backend permissions matrix:
-  // - Admin (role_id === 1): universal access
+  // - Admin & Super Admin: universal access
   // - Staff (role_id === 2):
   //     Div 5 (Keuangan) -> Section 8
   //     Div 6 (GA) & Div 8 (HR) -> Section 9
   //     Div 7 (Komunikasi) -> Section 10
   const isAuthorized = useMemo(() => {
     if (!user || !isValidSection || !parsedSectionId) return false;
-    if (user.role.role_id === 1) return true; // Admin
-    if (user.role.role_id === 2 && user.division?.division_id) {
+    if (isAdminEquivalent(user)) return true; // Admin & Super Admin
+    if (isStaff(user) && user.division?.division_id) {
       const divId = user.division.division_id;
       if (divId === 5 && parsedSectionId === 8) return true;
       if ((divId === 6 || divId === 8) && parsedSectionId === 9) return true;
@@ -88,6 +88,7 @@ function UploadSopContent() {
                   name: user.full_name,
                   email: user.email,
                   role: user.role.role_name.toUpperCase(),
+                  roleId: user.role.role_id,
                 }
               : null
           }

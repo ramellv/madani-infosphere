@@ -341,10 +341,11 @@ async function run() {
     });
     assert(unauthUpload.status === 401, 'Unauthenticated PUT returns 401 UNAUTHENTICATED');
 
-    // Staff upload rejected with 403
-    const staffUpload = await request(`/api/weekly-meetings/${testMeetingId}/document`, {
+    // Invalid role upload rejected with 403
+    const invalidRoleToken = signAccessToken({ userId: 9999, roleId: 999 });
+    const invalidRoleUpload = await request(`/api/weekly-meetings/${testMeetingId}/document`, {
       method: 'PUT',
-      token: staffToken,
+      token: invalidRoleToken,
       formData: {
         file: {
           filename: 'notulensi.pdf',
@@ -353,18 +354,18 @@ async function run() {
         },
       },
     });
-    assert(staffUpload.status === 403, 'Staff PUT returns 403 FORBIDDEN');
+    assert(invalidRoleUpload.status === 403, 'Invalid role PUT returns 403 FORBIDDEN');
 
     // Unauthenticated download rejected with 401
     const unauthDownload = await request(`/api/weekly-meetings/${testMeetingId}/document/download`);
     assert(unauthDownload.status === 401, 'Unauthenticated GET download returns 401 UNAUTHENTICATED');
 
-    // Staff delete rejected with 403
-    const staffDelete = await request(`/api/weekly-meetings/${testMeetingId}/document`, {
+    // Invalid role delete rejected with 403
+    const invalidRoleDelete = await request(`/api/weekly-meetings/${testMeetingId}/document`, {
       method: 'DELETE',
-      token: staffToken,
+      token: invalidRoleToken,
     });
-    assert(staffDelete.status === 403, 'Staff DELETE returns 403 FORBIDDEN');
+    assert(invalidRoleDelete.status === 403, 'Invalid role DELETE returns 403 FORBIDDEN');
 
     // -------------------------------------------------------------------------
     // 2. Format Whitelist Rejection
@@ -542,7 +543,7 @@ async function run() {
 
     const replaceRes = await request(`/api/weekly-meetings/${testMeetingId}/document`, {
       method: 'PUT',
-      token: adminToken,
+      token: staffToken,
       formData: {
         file: {
           filename: 'Revisi_Notulensi_Rapat_Final.docx',
@@ -552,7 +553,7 @@ async function run() {
       },
     });
 
-    assert(replaceRes.status === 200, 'Replacing existing document returns 200 OK');
+    assert(replaceRes.status === 200, 'Staff replacing existing document returns 200 OK (Full CRUD)');
     const replaceData = replaceRes.body?.data;
     assert(
       replaceData?.file_name === 'Revisi_Notulensi_Rapat_Final.docx',
@@ -604,9 +605,9 @@ async function run() {
 
     const deleteRes = await request(`/api/weekly-meetings/${testMeetingId}/document`, {
       method: 'DELETE',
-      token: adminToken,
+      token: staffToken,
     });
-    assert(deleteRes.status === 200, 'DELETE /:id/document returns 200 OK');
+    assert(deleteRes.status === 200, 'Staff DELETE /:id/document returns 200 OK (Full CRUD)');
     assert(deleteRes.body?.data?.meeting_id === testMeetingId, 'Returned meeting_id in delete data');
 
     // Verify DB row deleted

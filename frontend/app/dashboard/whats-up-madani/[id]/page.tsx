@@ -1,9 +1,8 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
-import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useAuth } from "@/lib/auth";
+import { useAuth, canManageWeeklyMeetings } from "@/lib/auth";
 import {
   ProtectedRoute,
   TopNavbar,
@@ -31,7 +30,7 @@ export default function WhatsUpMadaniDetailPage() {
   const rawId = params?.id;
   const meetingId = typeof rawId === "string" ? parseInt(rawId, 10) : Number(rawId);
 
-  const isAdmin = user?.role?.role_id === 1;
+  const canManage = canManageWeeklyMeetings(user);
 
   // Meeting data state
   const [meeting, setMeeting] = useState<WeeklyMeetingItem | null>(null);
@@ -152,21 +151,8 @@ export default function WhatsUpMadaniDetailPage() {
 
         {/* Main Content */}
         <main className="flex-1 py-6 sm:py-8">
-          <PageContainer maxWidth="xl">
+          <PageContainer>
             <div className="space-y-6">
-              {/* Breadcrumb / Back Link */}
-              <div>
-                <Link
-                  href="/dashboard/whats-up-madani"
-                  className="inline-flex items-center gap-1.5 text-xs text-text-muted hover:text-text-primary font-medium transition-colors"
-                >
-                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
-                  </svg>
-                  Kembali ke Daftar Catatan Rapat
-                </Link>
-              </div>
-
               {/* Error Banner */}
               {deleteError && (
                 <InlineAlert variant="error" title="Kesalahan Penghapusan">
@@ -208,10 +194,10 @@ export default function WhatsUpMadaniDetailPage() {
                   <WeeklyMeetingDetail
                     meeting={meeting}
                     onBack={() => router.push("/dashboard/whats-up-madani")}
-                    onEdit={isAdmin ? () => setIsEditModalOpen(true) : undefined}
-                    onDelete={isAdmin ? () => setIsDeleteDialogOpen(true) : undefined}
+                    onEdit={canManage ? () => setIsEditModalOpen(true) : undefined}
+                    onDelete={canManage ? () => setIsDeleteDialogOpen(true) : undefined}
                     onDocumentUpdated={reloadMeetingDetail}
-                    isAdmin={isAdmin}
+                    isAdmin={canManage}
                     isDeleting={isDeleting}
                   />
                 ) : null}
@@ -224,8 +210,8 @@ export default function WhatsUpMadaniDetailPage() {
         <Footer />
       </div>
 
-      {/* Admin Edit Form Modal */}
-      {isAdmin && meeting && (
+      {/* Edit Form Modal */}
+      {canManage && meeting && (
         <WeeklyMeetingFormModal
           isOpen={isEditModalOpen}
           onClose={() => setIsEditModalOpen(false)}
@@ -235,8 +221,8 @@ export default function WhatsUpMadaniDetailPage() {
         />
       )}
 
-      {/* Admin Delete Confirmation Dialog */}
-      {isAdmin && meeting && (
+      {/* Delete Confirmation Dialog */}
+      {canManage && meeting && (
         <ConfirmDialog
           isOpen={isDeleteDialogOpen}
           onClose={() => {

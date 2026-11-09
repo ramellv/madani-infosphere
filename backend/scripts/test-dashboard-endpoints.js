@@ -9,13 +9,20 @@
  * 4. Regression tests on existing Program & Contact Person endpoints
  */
 
+// Force test environment mode before any module loading
+process.env.NODE_ENV = 'test';
+
 const pool = require('../src/db/pool');
 const { signAccessToken } = require('../src/utils/tokens');
 const dashboardService = require('../src/services/dashboard.service');
 const documentRepository = require('../src/repositories/document.repository');
+const { assertTestDatabaseIsolated } = require('../src/utils/testGuard');
 
 async function runTests() {
   console.log('--- STARTING DASHBOARD BACKEND TESTS ---\n');
+
+  // 0. Preflight safety guard: enforce test isolation before any DB query
+  await assertTestDatabaseIsolated(pool);
 
   // Test 1: Independently compute actual stats from database to verify service
   console.log('[TEST 1] Testing getDashboardStats service against independent DB queries...');
@@ -198,7 +205,8 @@ async function runTests() {
   process.exit(0);
 }
 
-runTests().catch((err) => {
+runTests().catch(async (err) => {
   console.error('\n❌ TEST FAILED:', err.message);
+  await pool.end().catch(() => {});
   process.exit(1);
 });

@@ -2,7 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
-import { useAuth } from "@/lib/auth";
+import { useAuth, ROLE_ID } from "@/lib/auth";
 import {
   ProtectedRoute,
   TopNavbar,
@@ -15,7 +15,7 @@ export default function KelolaContactPersonPage() {
   const { user, logout } = useAuth();
 
   return (
-    <ProtectedRoute allowedRoles={["Admin"]}>
+    <ProtectedRoute allowedRoles={[ROLE_ID.STAFF, ROLE_ID.ADMIN, ROLE_ID.SUPER_ADMIN]}>
       <div className="min-h-screen flex flex-col bg-canvas">
         <TopNavbar
           user={
@@ -24,6 +24,7 @@ export default function KelolaContactPersonPage() {
                   name: user.full_name,
                   email: user.email,
                   role: user.role.role_name.toUpperCase(),
+                  roleId: user.role.role_id,
                 }
               : null
           }

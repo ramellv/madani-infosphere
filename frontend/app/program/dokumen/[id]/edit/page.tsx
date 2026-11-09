@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useMemo, Suspense } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useAuth } from "@/lib/auth";
+import { useAuth, isAdminEquivalent, isStaff } from "@/lib/auth";
 import {
   ProtectedRoute,
   TopNavbar,
@@ -65,8 +65,8 @@ function EditDocumentContent() {
   // Authorization check
   const isAuthorized = useMemo(() => {
     if (!user || !document) return false;
-    if (user.role.role_id === 1) return true; // Admin
-    if (user.role.role_id === 2) {
+    if (isAdminEquivalent(user)) return true; // Admin & Super Admin
+    if (isStaff(user)) {
       // Staff: must be owner within division section
       const isUploader = user.user_id === document.uploader.user_id;
       const isAuthorizedSection =
@@ -90,6 +90,7 @@ function EditDocumentContent() {
                   name: user.full_name,
                   email: user.email,
                   role: user.role.role_name.toUpperCase(),
+                  roleId: user.role.role_id,
                 }
               : null
           }
@@ -205,6 +206,8 @@ function EditDocumentContent() {
               <div className="mt-2 w-full">
                 <DocumentForm
                   mode="edit"
+                  module="program"
+                  initialSectionId={document.section.section_id}
                   document={document}
                   onCancel={() => {
                     router.push(`/program/dokumen/${document.document_id}`);

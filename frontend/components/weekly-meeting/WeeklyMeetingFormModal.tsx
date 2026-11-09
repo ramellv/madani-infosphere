@@ -80,7 +80,9 @@ function WeeklyMeetingFormContent({
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [createdMeetingId, setCreatedMeetingId] = useState<number | null>(null);
 
-  // Document attachment state (for create mode)
+  // Document attachment state (for create & edit mode)
+  const existingDocument = mode === "edit" && initialData?.document ? initialData.document : null;
+  const [deleteDocumentMarked, setDeleteDocumentMarked] = useState<boolean>(false);
   const [selectedDocument, setSelectedDocument] = useState<File | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -258,14 +260,43 @@ function WeeklyMeetingFormContent({
       errors.agenda = "Agenda tidak boleh lebih dari 500 karakter.";
     }
 
-    // Validate summary
-    if (summary && summary.length > 10000) {
+    // Validate summary (Mandatory, min 10 chars, max 10000 chars)
+    const trimmedSummary = summary.trim();
+    if (!trimmedSummary) {
+      errors.summary = "Ringkasan / notulen rapat wajib diisi (minimal 10 karakter).";
+    } else if (trimmedSummary.length < 10) {
+      errors.summary = "Ringkasan / notulen rapat minimal 10 karakter.";
+    } else if (trimmedSummary.length > 10000) {
       errors.summary = "Ringkasan notulen tidak boleh lebih dari 10.000 karakter.";
     }
 
     // Validate photos count
     if (totalPhotosCount > MAX_PHOTOS) {
       errors.photos = `Maksimal ${MAX_PHOTOS} foto per rapat (saat ini ${totalPhotosCount}).`;
+    }
+
+    // Validate evidence requirements:
+    // A meeting must have at least 1 evidence file (photo or document)
+    const isHistoricalWithoutEvidence =
+      mode === "edit" &&
+      (initialData?.photos?.length || 0) === 0 &&
+      !initialData?.document;
+
+    if (mode === "create") {
+      const hasEvidence = totalPhotosCount > 0 || Boolean(selectedDocument);
+      if (!hasEvidence) {
+        errors.photos =
+          "Minimal 1 foto dokumentasi atau dokumen notulensi wajib dilampirkan sebagai bukti hasil rapat.";
+      }
+    } else if (!isHistoricalWithoutEvidence) {
+      // For edit mode on meetings that had evidence, prevent removing all evidence
+      const hasRemainingPhotos = totalPhotosCount > 0;
+      const hasRemainingDocument =
+        (Boolean(existingDocument) && !deleteDocumentMarked) || Boolean(selectedDocument);
+      if (!hasRemainingPhotos && !hasRemainingDocument) {
+        errors.photos =
+          "Catatan rapat wajib mempertahankan minimal 1 file bukti (foto dokumentasi atau dokumen notulensi).";
+      }
     }
 
     // Validate document if selected
@@ -309,13 +340,7 @@ function WeeklyMeetingFormContent({
         const formData = new FormData();
         formData.append("meeting_date", meetingDate.trim());
         formData.append("agenda", agenda.trim());
-
-        if (summary.trim()) {
-          formData.append("summary", summary.trim());
-        } else {
-          // If empty or whitespace in edit mode, pass empty string or backend handles null
-          formData.append("summary", "");
-        }
+        formData.append("summary", summary.trim());
 
         // Append new photo files
         newFiles.forEach((item) => {
@@ -323,6 +348,11 @@ function WeeklyMeetingFormContent({
         });
 
         if (mode === "create") {
+          // If creating with staged document but 0 photos, signal has_document
+          if (selectedDocument && newFiles.length === 0) {
+            formData.append("has_document", "true");
+          }
+
           const result = await weeklyMeetingApi.createWeeklyMeeting(formData);
           targetMeetingId = result.meeting_id;
           setCreatedMeetingId(result.meeting_id);
@@ -343,23 +373,42 @@ function WeeklyMeetingFormContent({
         }
       }
 
-      // Step 2: Upload document if selected
-      if (selectedDocument && targetMeetingId) {
-        try {
-          await weeklyMeetingApi.uploadDocument(targetMeetingId, selectedDocument);
-        } catch (docErr) {
-          const docErrMsg =
-            docErr instanceof ApiClientError
-              ? docErr.message
-              : docErr instanceof Error
-              ? docErr.message
-              : "Gagal mengunggah dokumen notulensi.";
+      // Step 2: Upload or delete document
+      if (targetMeetingId) {
+        if (selectedDocument) {
+          try {
+            await weeklyMeetingApi.uploadDocument(targetMeetingId, selectedDocument);
+          } catch (docErr) {
+            const docErrMsg =
+              docErr instanceof ApiClientError
+                ? docErr.message
+                : docErr instanceof Error
+                ? docErr.message
+                : "Gagal mengunggah dokumen notulensi.";
 
-          setSubmitError(
-            `Rapat #${targetMeetingId} berhasil disimpan, namun dokumen gagal diunggah: ${docErrMsg}. Anda dapat mencoba unggah dokumen lagi atau lanjutkan ke halaman rapat.`
-          );
-          setIsSubmitting(false);
-          return;
+            setSubmitError(
+              `Rapat #${targetMeetingId} berhasil disimpan, namun dokumen gagal diunggah: ${docErrMsg}. Anda dapat mencoba unggah dokumen lagi atau lanjutkan ke halaman rapat.`
+            );
+            setIsSubmitting(false);
+            return;
+          }
+        } else if (mode === "edit" && deleteDocumentMarked && existingDocument) {
+          try {
+            await weeklyMeetingApi.deleteDocument(targetMeetingId);
+          } catch (delErr) {
+            const delErrMsg =
+              delErr instanceof ApiClientError
+                ? delErr.message
+                : delErr instanceof Error
+                ? delErr.message
+                : "Gagal menghapus dokumen notulensi.";
+
+            setSubmitError(
+              `Perubahan rapat berhasil disimpan, namun dokumen lama gagal dihapus: ${delErrMsg}.`
+            );
+            setIsSubmitting(false);
+            return;
+          }
         }
       }
 
@@ -524,7 +573,9 @@ function WeeklyMeetingFormContent({
             htmlFor="summary"
             className="text-sm font-semibold text-text-primary flex items-center justify-between"
           >
-            <span>Ringkasan / Notulen (Opsional)</span>
+            <span>
+              Ringkasan / Notulen Hasil Rapat <span className="text-red-500">*</span>
+            </span>
             <span className="text-xs text-text-muted font-normal">
               {summary.length}/10000
             </span>
@@ -538,7 +589,7 @@ function WeeklyMeetingFormContent({
               setSummary(e.target.value);
               setFieldErrors((prev) => ({ ...prev, summary: undefined }));
             }}
-            placeholder="Tuliskan poin-poin diskusi, keputusan rapat, atau tindak lanjut..."
+            placeholder="Tuliskan poin-poin diskusi, keputusan rapat, atau tindak lanjut (minimal 10 karakter)..."
             disabled={isSubmitting || createdMeetingId !== null}
             className={`w-full px-3.5 py-2.5 rounded-lg border text-sm font-sans transition-colors resize-y focus:outline-none focus:ring-2 ${
               fieldErrors.summary
@@ -551,130 +602,240 @@ function WeeklyMeetingFormContent({
           )}
         </div>
 
-        {/* Document Attachment Field (Create Mode) */}
-        {mode === "create" && (
-          <div className="flex flex-col gap-1.5 pt-2 border-t border-border-default/60">
-            <div className="flex items-center justify-between">
-              <label
-                htmlFor="document-upload-input"
-                className="text-sm font-semibold text-text-primary"
-              >
-                Dokumen Rapat (Opsional)
-              </label>
-              <span className="text-xs text-text-muted">
-                PDF atau Word (maks. 10 MB)
-              </span>
-            </div>
+        {/* Document Attachment Field (Create & Edit Mode) */}
+        <div className="flex flex-col gap-1.5 pt-2 border-t border-border-default/60">
+          <div className="flex items-center justify-between">
+            <label
+              htmlFor="document-upload-input"
+              className="text-sm font-semibold text-text-primary"
+            >
+              Dokumen Notulensi / Lampiran Rapat
+            </label>
+            <span className="text-xs text-text-muted">
+              PDF atau Word (maks. 10 MB)
+            </span>
+          </div>
 
-            <input
-              ref={documentInputRef}
-              type="file"
-              accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-              className="hidden"
-              id="document-upload-input"
-              onChange={handleDocumentChange}
-              disabled={isSubmitting}
-            />
+          <input
+            ref={documentInputRef}
+            type="file"
+            accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            className="hidden"
+            id="document-upload-input"
+            onChange={handleDocumentChange}
+            disabled={isSubmitting}
+          />
 
-            {!selectedDocument ? (
-              <div
-                role="button"
-                tabIndex={0}
-                onClick={() => {
-                  if (!isSubmitting) {
-                    documentInputRef.current?.click();
-                  }
-                }}
-                onKeyDown={(e) => {
-                  if ((e.key === "Enter" || e.key === " ") && !isSubmitting) {
-                    e.preventDefault();
-                    documentInputRef.current?.click();
-                  }
-                }}
-                className="border-2 border-dashed border-border-default/80 hover:border-[#805534]/60 rounded-xl py-3 px-4 flex flex-col items-center justify-center gap-1 cursor-pointer bg-gray-50/50 hover:bg-[#805534]/5 transition-colors text-center"
-              >
-                <svg
-                  className="w-5 h-5 text-[#805534]"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={1.8}
-                    d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-                  />
-                </svg>
-                <span className="text-xs font-semibold text-text-primary">
-                  Pilih Dokumen Rapat (PDF / Word)
-                </span>
-                <span className="text-[11px] text-text-muted">
-                  Bisa lampirkan notulensi atau materi rapat (maksimal 10 MB)
-                </span>
-              </div>
-            ) : (
-              <div className="flex items-center justify-between p-3 bg-gray-50 border border-border-default/80 rounded-xl">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0 border border-emerald-200">
-                    <svg
-                      className="w-5 h-5"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      stroke="currentColor"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={1.8}
-                        d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-                      />
-                    </svg>
-                  </div>
-                  <div className="min-w-0">
+          {/* Case 1: New document selected (staged for upload or replacement) */}
+          {selectedDocument ? (
+            <div className="flex items-center justify-between p-3 bg-emerald-50/50 border border-emerald-200 rounded-xl">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-lg bg-emerald-100 text-emerald-800 flex items-center justify-center shrink-0 border border-emerald-300">
+                  <svg
+                    className="w-5 h-5"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={1.8}
+                      d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+                    />
+                  </svg>
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
                     <p
                       className="text-sm font-medium text-text-primary truncate"
                       title={selectedDocument.name}
                     >
                       {selectedDocument.name}
                     </p>
-                    <p className="text-xs text-text-muted">
-                      {formatFileSize(selectedDocument.size)} &bull;{" "}
-                      {selectedDocument.name.toLowerCase().endsWith(".pdf")
-                        ? "PDF"
-                        : "Word (.docx)"}
-                    </p>
+                    <span className="text-[10px] font-semibold bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded">
+                      {existingDocument ? "Pengganti" : "Berkas Baru"}
+                    </span>
                   </div>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => documentInputRef.current?.click()}
-                    disabled={isSubmitting}
-                    className="text-xs text-text-primary hover:bg-gray-200/60"
-                  >
-                    Ganti
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={handleRemoveDocument}
-                    disabled={isSubmitting}
-                    className="text-xs text-red-600 hover:text-red-700 hover:bg-red-50"
-                  >
-                    Hapus
-                  </Button>
+                  <p className="text-xs text-text-muted">
+                    {formatFileSize(selectedDocument.size)} &bull;{" "}
+                    {selectedDocument.name.toLowerCase().endsWith(".pdf")
+                      ? "PDF"
+                      : "Word (.docx)"}
+                    {existingDocument && " (akan menggantikan dokumen tersimpan)"}
+                  </p>
                 </div>
               </div>
-            )}
-            {fieldErrors.document && (
-              <p className="text-xs text-red-600 mt-0.5">{fieldErrors.document}</p>
-            )}
-          </div>
-        )}
+              <div className="flex items-center gap-2 shrink-0">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => documentInputRef.current?.click()}
+                  disabled={isSubmitting}
+                  className="text-xs text-text-primary hover:bg-gray-200/60"
+                >
+                  Pilih Lain
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleRemoveDocument}
+                  disabled={isSubmitting}
+                  className="text-xs text-red-600 hover:text-red-700 hover:bg-red-50"
+                >
+                  {existingDocument ? "Batal Ganti" : "Hapus"}
+                </Button>
+              </div>
+            </div>
+          ) : existingDocument && !deleteDocumentMarked ? (
+            /* Case 2: Existing saved document in edit mode */
+            <div className="flex items-center justify-between p-3 bg-gray-50 border border-border-default/80 rounded-xl">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-lg bg-amber-50 text-[#805534] flex items-center justify-center shrink-0 border border-amber-200">
+                  <svg
+                    className="w-5 h-5"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={1.8}
+                      d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+                    />
+                  </svg>
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <p
+                      className="text-sm font-medium text-text-primary truncate"
+                      title={existingDocument.file_name}
+                    >
+                      {existingDocument.file_name}
+                    </p>
+                    <span className="text-[10px] font-semibold bg-gray-200 text-gray-700 px-1.5 py-0.5 rounded">
+                      Tersimpan
+                    </span>
+                  </div>
+                  <p className="text-xs text-text-muted">
+                    {formatFileSize(existingDocument.file_size)} &bull;{" "}
+                    {existingDocument.file_name.toLowerCase().endsWith(".pdf")
+                      ? "PDF"
+                      : "Word (.docx)"}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => documentInputRef.current?.click()}
+                  disabled={isSubmitting}
+                  className="text-xs border-gray-300 text-text-primary hover:bg-gray-100"
+                >
+                  Ganti Berkas
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setDeleteDocumentMarked(true)}
+                  disabled={isSubmitting}
+                  className="text-xs text-red-600 hover:text-red-700 hover:bg-red-50"
+                >
+                  Hapus
+                </Button>
+              </div>
+            </div>
+          ) : deleteDocumentMarked ? (
+            /* Case 3: Existing document marked for deletion */
+            <div className="flex items-center justify-between p-3 bg-red-50/60 border border-red-200 rounded-xl">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-lg bg-red-100 text-red-700 flex items-center justify-center shrink-0">
+                  <svg
+                    className="w-5 h-5"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={1.8}
+                      d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+                    />
+                  </svg>
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-red-800">
+                    Dokumen &quot;{existingDocument?.file_name}&quot; ditandai untuk dihapus saat disimpan.
+                  </p>
+                  <p className="text-[11px] text-red-600">
+                    Klik &quot;Batalkan Hapus&quot; jika ingin mempertahankan dokumen ini.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setDeleteDocumentMarked(false)}
+                  disabled={isSubmitting}
+                  className="text-xs border-red-300 text-red-700 hover:bg-red-100/50"
+                >
+                  Batalkan Hapus
+                </Button>
+              </div>
+            </div>
+          ) : (
+            /* Case 4: No document attached (empty state picker) */
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => {
+                if (!isSubmitting) {
+                  documentInputRef.current?.click();
+                }
+              }}
+              onKeyDown={(e) => {
+                if ((e.key === "Enter" || e.key === " ") && !isSubmitting) {
+                  e.preventDefault();
+                  documentInputRef.current?.click();
+                }
+              }}
+              className="border-2 border-dashed border-border-default/80 hover:border-[#805534]/60 rounded-xl py-3 px-4 flex flex-col items-center justify-center gap-1 cursor-pointer bg-gray-50/50 hover:bg-[#805534]/5 transition-colors text-center"
+            >
+              <svg
+                className="w-5 h-5 text-[#805534]"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={1.8}
+                  d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+                />
+              </svg>
+              <span className="text-xs font-semibold text-text-primary">
+                Pilih Dokumen Rapat (PDF / Word)
+              </span>
+              <span className="text-[11px] text-text-muted">
+                Lampirkan notulensi atau materi rapat resmi (maksimal 10 MB)
+              </span>
+            </div>
+          )}
+
+          {fieldErrors.document && (
+            <p className="text-xs text-red-600 mt-0.5">{fieldErrors.document}</p>
+          )}
+        </div>
 
         {/* Photos Management Section */}
         <div className="space-y-3 pt-2 border-t border-border-default/60">

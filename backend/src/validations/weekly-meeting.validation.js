@@ -50,11 +50,12 @@ function validateCreateMeeting(body) {
     errors.push({ field: 'agenda', message: 'Agenda pertemuan maksimal 5000 karakter.' });
   }
 
-  if (body.summary !== undefined && body.summary !== null) {
-    const summaryStr = String(body.summary);
-    if (summaryStr.length > 10000) {
-      errors.push({ field: 'summary', message: 'Ringkasan/notulen maksimal 10000 karakter.' });
-    }
+  if (!body.summary || String(body.summary).trim() === '') {
+    errors.push({ field: 'summary', message: 'Ringkasan/notulen pertemuan wajib diisi.' });
+  } else if (String(body.summary).trim().length < 10) {
+    errors.push({ field: 'summary', message: 'Ringkasan/notulen pertemuan minimal 10 karakter.' });
+  } else if (String(body.summary).length > 10000) {
+    errors.push({ field: 'summary', message: 'Ringkasan/notulen maksimal 10000 karakter.' });
   }
 
   if (errors.length > 0) {
@@ -90,9 +91,12 @@ function validateUpdateMeeting(body) {
     }
   }
 
-  if (body.summary !== undefined && body.summary !== null) {
-    const summaryStr = String(body.summary);
-    if (summaryStr.length > 10000) {
+  if (body.summary !== undefined) {
+    if (body.summary === null || String(body.summary).trim() === '') {
+      errors.push({ field: 'summary', message: 'Ringkasan/notulen pertemuan tidak boleh kosong.' });
+    } else if (String(body.summary).trim().length < 10) {
+      errors.push({ field: 'summary', message: 'Ringkasan/notulen pertemuan minimal 10 karakter.' });
+    } else if (String(body.summary).length > 10000) {
       errors.push({ field: 'summary', message: 'Ringkasan/notulen maksimal 10000 karakter.' });
     }
   }

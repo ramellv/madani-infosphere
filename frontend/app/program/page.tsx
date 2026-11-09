@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useMemo, useCallback, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useAuth } from "@/lib/auth";
+import { useAuth, isAdminEquivalent, isStaff } from "@/lib/auth";
 import {
   ProtectedRoute,
   TopNavbar,
@@ -25,6 +25,7 @@ import {
   documentApi,
   ApiClientError,
 } from "@/lib/api-client";
+import { formatRelevancePercentage } from "@/lib/document-utils";
 import type {
   Section,
   Category,
@@ -178,8 +179,8 @@ function ProgramContent() {
   const { user, logout } = useAuth();
 
   // Role and authorization details
-  const isAdmin = user?.role?.role_id === 1;
-  const isStaff = user?.role?.role_id === 2;
+  const isAdmin = isAdminEquivalent(user);
+  const isStaffUser = isStaff(user);
 
   const isUserDivision = useCallback(
     (sec: Section | null) => {
@@ -367,7 +368,15 @@ function ProgramContent() {
 
         if (!isMounted) return;
 
-        setDocuments(res.items);
+        const validItems = debouncedSearch
+          ? (res.items || []).filter(
+              (item) =>
+                item.similarity_score === undefined ||
+                formatRelevancePercentage(item.similarity_score) !== null
+            )
+          : res.items;
+
+        setDocuments(validItems);
         setPagination(res.pagination);
       } catch (err) {
         if (!isMounted) return;
@@ -430,14 +439,14 @@ function ProgramContent() {
   const canUpload = useMemo(() => {
     if (!activeSection || !user) return false;
     if (isAdmin) return true;
-    if (isStaff) return isUserDivision(activeSection);
+    if (isStaffUser) return isUserDivision(activeSection);
     return false;
-  }, [activeSection, user, isAdmin, isStaff, isUserDivision]);
+  }, [activeSection, user, isAdmin, isStaffUser, isUserDivision]);
 
   const canEditDocument = (doc: DocumentItem): boolean => {
     if (!user) return false;
     if (isAdmin) return true;
-    if (isStaff) {
+    if (isStaffUser) {
       const isUploader = user.user_id === doc.uploader.user_id;
       const isAuthorizedSection =
         user.division?.section_id !== undefined && user.division?.section_id !== null
@@ -481,6 +490,7 @@ function ProgramContent() {
                   name: user.full_name,
                   email: user.email,
                   role: user.role.role_name.toUpperCase(),
+                  roleId: user.role.role_id,
                 }
               : null
           }
@@ -572,7 +582,7 @@ function ProgramContent() {
                 <div className="flex items-center gap-2 overflow-x-auto pb-1 pt-1 no-scrollbar">
                   {sections.map((sec) => {
                     const isActive = sec.section_id === activeSection.section_id;
-                    const isUserDiv = isStaff && isUserDivision(sec);
+                    const isUserDiv = isStaffUser && isUserDivision(sec);
 
                     return (
                       <button
@@ -655,7 +665,7 @@ function ProgramContent() {
                         sec.description ||
                         SECTION_DEFAULTS[normalizedName]?.description ||
                         "Fokus inisiatif program kerja tematik Yayasan Madani Berkelanjutan.";
-                      const isUserDivisionMatch = isStaff && isUserDivision(sec);
+                      const isUserDivisionMatch = isStaffUser && isUserDivision(sec);
 
                       return (
                         <div
@@ -765,7 +775,7 @@ function ProgramContent() {
                 )}
 
                 {/* Search & Filter Bar Container */}
-                <div className="bg-white rounded-xl p-4 sm:p-5 border border-border-default/80 shadow-xs flex flex-col md:flex-row items-stretch md:items-center gap-3 sm:gap-4">
+                <div className="bg-white rounded-2xl p-4 sm:p-5 border border-border-default/80 shadow-xs flex flex-col md:flex-row items-stretch md:items-center gap-3">
                   {/* Title Search Input */}
                   <div className="flex-1 relative">
                     <TextField
@@ -1032,16 +1042,22 @@ function ProgramContent() {
                                 </span>
                               )}
 
-                              {doc.similarity_score !== undefined && (
-                                <Badge
-                                  variant="primary"
-                                  size="sm"
-                                  className="bg-primary/10 text-primary border-primary/20 text-[10px]"
-                                  title={`Tingkat kesesuaian: ${Math.round(doc.similarity_score * 100)}% (berdasarkan ${doc.match_type === "content" ? "isi berkas" : doc.match_type === "metadata" ? "judul & deskripsi" : "isi dan informasi berkas"})`}
-                                >
-                                  {Math.round(doc.similarity_score * 100)}% relevan
-                                </Badge>
-                              )}
+                              {(() => {
+                                const relevancePercent = formatRelevancePercentage(
+                                  doc.similarity_score
+                                );
+                                if (relevancePercent === null) return null;
+                                return (
+                                  <Badge
+                                    variant="primary"
+                                    size="sm"
+                                    className="bg-primary/10 text-primary border-primary/20 text-[10px]"
+                                    title={`Tingkat kesesuaian: ${relevancePercent}% (berdasarkan ${doc.match_type === "content" ? "isi berkas" : doc.match_type === "metadata" ? "judul & deskripsi" : "isi dan informasi berkas"})`}
+                                  >
+                                    {relevancePercent}% relevan
+                                  </Badge>
+                                );
+                              })()}
                             </div>
                           </div>
 
@@ -1070,37 +1086,17 @@ function ProgramContent() {
                               </div>
                             </div>
 
-                            {/* Document Card Actions: Unduh & Edit */}
+                            {/* Document Card Actions: Unduh / Buka & Edit */}
                             <div className="flex items-center gap-1.5 shrink-0">
-                              <button
-                                type="button"
-                                onClick={(e) => handleDownload(e, doc)}
-                                disabled={downloadingDocId === doc.document_id}
-                                className="px-2.5 py-1.5 text-xs font-semibold text-text-secondary hover:text-[#805534] hover:bg-[#FAF4F0] rounded-lg transition-colors inline-flex items-center gap-1.5 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary"
-                                title="Unduh Berkas Dokumen"
-                              >
-                                {downloadingDocId === doc.document_id ? (
-                                  <svg
-                                    className="w-3.5 h-3.5 animate-spin text-[#805534]"
-                                    fill="none"
-                                    viewBox="0 0 24 24"
-                                    aria-hidden="true"
-                                  >
-                                    <circle
-                                      className="opacity-25"
-                                      cx="12"
-                                      cy="12"
-                                      r="10"
-                                      stroke="currentColor"
-                                      strokeWidth="4"
-                                    />
-                                    <path
-                                      className="opacity-75"
-                                      fill="currentColor"
-                                      d="M4 12a8 8 0 018-8v8H4z"
-                                    />
-                                  </svg>
-                                ) : (
+                              {doc.source_type === "google_drive" && doc.external_url ? (
+                                <a
+                                  href={doc.external_url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="px-2.5 py-1.5 text-xs font-semibold text-blue-700 hover:text-blue-800 hover:bg-blue-50 rounded-lg transition-colors inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-500"
+                                  title="Buka di Google Drive"
+                                >
                                   <svg
                                     className="w-3.5 h-3.5"
                                     fill="none"
@@ -1112,16 +1108,63 @@ function ProgramContent() {
                                       strokeLinecap="round"
                                       strokeLinejoin="round"
                                       strokeWidth="2"
-                                      d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"
+                                      d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"
                                     />
                                   </svg>
-                                )}
-                                <span>
-                                  {downloadingDocId === doc.document_id
-                                    ? "Mengunduh..."
-                                    : "Unduh"}
-                                </span>
-                              </button>
+                                  <span>Buka di Google Drive</span>
+                                </a>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={(e) => handleDownload(e, doc)}
+                                  disabled={downloadingDocId === doc.document_id}
+                                  className="px-2.5 py-1.5 text-xs font-semibold text-text-secondary hover:text-[#805534] hover:bg-[#FAF4F0] rounded-lg transition-colors inline-flex items-center gap-1.5 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary"
+                                  title="Unduh Berkas Dokumen"
+                                >
+                                  {downloadingDocId === doc.document_id ? (
+                                    <svg
+                                      className="w-3.5 h-3.5 animate-spin text-[#805534]"
+                                      fill="none"
+                                      viewBox="0 0 24 24"
+                                      aria-hidden="true"
+                                    >
+                                      <circle
+                                        className="opacity-25"
+                                        cx="12"
+                                        cy="12"
+                                        r="10"
+                                        stroke="currentColor"
+                                        strokeWidth="4"
+                                      />
+                                      <path
+                                        className="opacity-75"
+                                        fill="currentColor"
+                                        d="M4 12a8 8 0 018-8v8H4z"
+                                      />
+                                    </svg>
+                                  ) : (
+                                    <svg
+                                      className="w-3.5 h-3.5"
+                                      fill="none"
+                                      stroke="currentColor"
+                                      viewBox="0 0 24 24"
+                                      aria-hidden="true"
+                                    >
+                                      <path
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
+                                        strokeWidth="2"
+                                        d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"
+                                      />
+                                    </svg>
+                                  )}
+                                  <span>
+                                    {downloadingDocId === doc.document_id
+                                      ? "Mengunduh..."
+                                      : "Unduh"}
+                                  </span>
+                                </button>
+                              )}
 
                               {canEditDocument(doc) && (
                                 <button

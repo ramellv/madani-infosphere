@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useAuth } from "@/lib/auth";
+import { useAuth, canManageWeeklyMeetings } from "@/lib/auth";
 import {
   ProtectedRoute,
   TopNavbar,
@@ -24,7 +24,7 @@ import type { WeeklyMeetingItem, WeeklyMeetingPagination } from "@/types";
 export default function WhatsUpMadaniListPage() {
   const { user, logout } = useAuth();
   const router = useRouter();
-  const isAdmin = user?.role?.role_id === 1;
+  const canManage = canManageWeeklyMeetings(user);
 
   // Meetings data & pagination state
   const [meetings, setMeetings] = useState<WeeklyMeetingItem[]>([]);
@@ -159,7 +159,7 @@ export default function WhatsUpMadaniListPage() {
 
         {/* Main Content */}
         <main className="flex-1 py-6 sm:py-8">
-          <PageContainer maxWidth="xl">
+          <PageContainer>
             <div className="space-y-6">
               {/* Breadcrumb / Back Link */}
               <div>
@@ -185,7 +185,7 @@ export default function WhatsUpMadaniListPage() {
                   </p>
                 </div>
 
-                {isAdmin && (
+                {canManage && (
                   <Button
                     type="button"
                     variant="primary"
@@ -212,8 +212,8 @@ export default function WhatsUpMadaniListPage() {
                   totalItems={pagination?.total_items}
                   onLoadMore={handleLoadMore}
                   onSelectMeeting={handleSelectMeeting}
-                  onCreateNew={isAdmin ? () => setIsCreateModalOpen(true) : undefined}
-                  isAdmin={isAdmin}
+                  onCreateNew={canManage ? () => setIsCreateModalOpen(true) : undefined}
+                  isAdmin={canManage}
                   error={error}
                   onRetry={loadMeetings}
                 />
@@ -227,7 +227,7 @@ export default function WhatsUpMadaniListPage() {
       </div>
 
       {/* Admin Create Form Modal */}
-      {isAdmin && (
+      {canManage && (
         <WeeklyMeetingFormModal
           isOpen={isCreateModalOpen}
           onClose={() => setIsCreateModalOpen(false)}

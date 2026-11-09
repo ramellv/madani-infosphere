@@ -68,7 +68,17 @@ async function createCategory(req, res, next) {
       throw new AppError('VALIDATION_ERROR', 400, 'Validasi kategori gagal.', details);
     }
 
-    const created = await categoryService.createCategory(parseResult.data);
+    const actorUser = req.authSafeUser || req.user;
+    const requestContext = {
+      ip: req.ip,
+      userAgent: req.headers['user-agent'],
+    };
+
+    const created = await categoryService.createCategory(
+      parseResult.data,
+      actorUser,
+      requestContext
+    );
     res.status(201).json({
       data: created,
     });
@@ -92,7 +102,18 @@ async function updateCategory(req, res, next) {
       throw new AppError('VALIDATION_ERROR', 400, 'Validasi kategori gagal.', details);
     }
 
-    const updated = await categoryService.updateCategory(req.params.id, parseResult.data);
+    const actorUser = req.authSafeUser || req.user;
+    const requestContext = {
+      ip: req.ip,
+      userAgent: req.headers['user-agent'],
+    };
+
+    const updated = await categoryService.updateCategory(
+      req.params.id,
+      parseResult.data,
+      actorUser,
+      requestContext
+    );
     res.status(200).json({
       data: updated,
     });
@@ -107,7 +128,17 @@ async function updateCategory(req, res, next) {
  */
 async function deleteCategory(req, res, next) {
   try {
-    const result = await categoryService.deleteCategory(req.params.id);
+    const actorUser = req.authSafeUser || req.user;
+    const requestContext = {
+      ip: req.ip,
+      userAgent: req.headers['user-agent'],
+    };
+
+    const result = await categoryService.deleteCategory(
+      req.params.id,
+      actorUser,
+      requestContext
+    );
     res.status(200).json({
       data: result,
     });

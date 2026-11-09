@@ -6,6 +6,9 @@
  * User Management Backend (CRUD, Auth & Role Guards, Self-Protection, Session Invalidation).
  */
 
+// Force test environment mode before any module loading
+process.env.NODE_ENV = 'test';
+
 const http = require('http');
 const bcrypt = require('bcryptjs');
 const app = require('../src/app');
@@ -14,6 +17,7 @@ const userRepository = require('../src/repositories/user.repository');
 const sessionRepository = require('../src/repositories/session.repository');
 const { signAccessToken } = require('../src/utils/tokens');
 const { ROLE_ID } = require('../src/constants/roles');
+const { assertTestDatabaseIsolated } = require('../src/utils/testGuard');
 
 let server;
 let baseUrl;
@@ -58,6 +62,9 @@ async function run() {
   console.log('RUNNING MODULE 5B STEP 2: USER MANAGEMENT BACKEND INTEGRATION TESTS');
   console.log('===============================================================\n');
 
+  // 0. Preflight safety guard: enforce test isolation before any server or DB access
+  await assertTestDatabaseIsolated(pool);
+
   // Start test server on random port
   await new Promise((resolve) => {
     server = http.createServer(app);
@@ -73,7 +80,8 @@ async function run() {
   const testEmail = 'test_modul5b_step2_user@madani.org';
 
   try {
-    const adminToken = signAccessToken({ userId: 1, roleId: ROLE_ID.ADMIN });
+    const superAdminToken = signAccessToken({ userId: 1, roleId: ROLE_ID.SUPER_ADMIN });
+    const adminToken = signAccessToken({ userId: 11, roleId: ROLE_ID.ADMIN });
     const staffToken = signAccessToken({ userId: 12, roleId: ROLE_ID.STAFF });
 
     // Clean up any stale test user beforehand
@@ -94,6 +102,9 @@ async function run() {
     const staffGet = await request('/api/users', { token: staffToken });
     assert(staffGet.status === 403, 'Staff GET /api/users returns 403 FORBIDDEN');
 
+    const adminGet = await request('/api/users', { token: adminToken });
+    assert(adminGet.status === 403, 'Admin GET /api/users returns 403 FORBIDDEN (Super Admin only)');
+
     const unauthPost = await request('/api/users', {
       method: 'POST',
       body: { full_name: 'Test', email: testEmail, division_id: 1, role_id: 2, password: 'password123' },
@@ -106,6 +117,13 @@ async function run() {
       body: { full_name: 'Test', email: testEmail, division_id: 1, role_id: 2, password: 'password123' },
     });
     assert(staffPost.status === 403, 'Staff POST /api/users returns 403 FORBIDDEN');
+
+    const adminPost = await request('/api/users', {
+      method: 'POST',
+      token: adminToken,
+      body: { full_name: 'Test', email: testEmail, division_id: 1, role_id: 2, password: 'password123' },
+    });
+    assert(adminPost.status === 403, 'Admin POST /api/users returns 403 FORBIDDEN (Super Admin only)');
 
     const unauthPut = await request('/api/users/1', {
       method: 'PUT',
@@ -120,6 +138,13 @@ async function run() {
     });
     assert(staffPut.status === 403, 'Staff PUT /api/users/:id returns 403 FORBIDDEN');
 
+    const adminPut = await request('/api/users/1', {
+      method: 'PUT',
+      token: adminToken,
+      body: { full_name: 'Test', division_id: 1, role_id: 1 },
+    });
+    assert(adminPut.status === 403, 'Admin PUT /api/users/:id returns 403 FORBIDDEN (Super Admin only)');
+
     const unauthStatus = await request('/api/users/1/status', {
       method: 'PATCH',
       body: { is_active: false },
@@ -132,6 +157,13 @@ async function run() {
       body: { is_active: false },
     });
     assert(staffStatus.status === 403, 'Staff PATCH /api/users/:id/status returns 403 FORBIDDEN');
+
+    const adminStatus = await request('/api/users/1/status', {
+      method: 'PATCH',
+      token: adminToken,
+      body: { is_active: false },
+    });
+    assert(adminStatus.status === 403, 'Admin PATCH /api/users/:id/status returns 403 FORBIDDEN (Super Admin only)');
 
     const unauthReset = await request('/api/users/1/reset-password', {
       method: 'POST',
@@ -146,13 +178,20 @@ async function run() {
     });
     assert(staffReset.status === 403, 'Staff POST /api/users/:id/reset-password returns 403 FORBIDDEN');
 
+    const adminReset = await request('/api/users/1/reset-password', {
+      method: 'POST',
+      token: adminToken,
+      body: { new_password: 'newpassword123' },
+    });
+    assert(adminReset.status === 403, 'Admin POST /api/users/:id/reset-password returns 403 FORBIDDEN (Super Admin only)');
+
     // -------------------------------------------------------------
     // Test Group 2: User List and Detail Queries
     // -------------------------------------------------------------
     console.log('\n--- Test Group 2: User List and Details ---');
 
-    const listRes = await request('/api/users', { token: adminToken });
-    assert(listRes.status === 200, 'Admin GET /api/users returns 200 OK');
+    const listRes = await request('/api/users', { token: superAdminToken });
+    assert(listRes.status === 200, 'Super Admin GET /api/users returns 200 OK');
     assert(Array.isArray(listRes.body?.data), 'Response data is an array of users');
     assert(listRes.body.data.length >= 1, 'Contains registered users');
 
@@ -166,15 +205,15 @@ async function run() {
     assert(typeof firstUser.document_count === 'number', 'User has calculated document_count');
     assert(firstUser.hashed_password === undefined, 'hashed_password is NEVER returned in user list');
 
-    const detailRes = await request('/api/users/1', { token: adminToken });
-    assert(detailRes.status === 200, 'Admin GET /api/users/1 returns 200 OK');
+    const detailRes = await request('/api/users/1', { token: superAdminToken });
+    assert(detailRes.status === 200, 'Super Admin GET /api/users/1 returns 200 OK');
     assert(detailRes.body.data.user_id === 1, 'Detail user_id matches');
     assert(detailRes.body.data.hashed_password === undefined, 'hashed_password is NEVER returned in user detail');
 
-    const notFoundRes = await request('/api/users/999999', { token: adminToken });
+    const notFoundRes = await request('/api/users/999999', { token: superAdminToken });
     assert(notFoundRes.status === 404, 'GET /api/users/999999 returns 404 NOT_FOUND');
 
-    const invalidIdRes = await request('/api/users/abc', { token: adminToken });
+    const invalidIdRes = await request('/api/users/abc', { token: superAdminToken });
     assert(invalidIdRes.status === 400, 'GET /api/users/abc returns 400 VALIDATION_ERROR');
 
     // -------------------------------------------------------------
@@ -185,35 +224,35 @@ async function run() {
     // Validation checks
     const badNameRes = await request('/api/users', {
       method: 'POST',
-      token: adminToken,
+      token: superAdminToken,
       body: { full_name: 'A', email: testEmail, division_id: 1, role_id: 2, password: 'Password123!' },
     });
     assert(badNameRes.status === 400, 'POST /api/users with name < 2 chars rejected with 400');
 
     const badEmailRes = await request('/api/users', {
       method: 'POST',
-      token: adminToken,
+      token: superAdminToken,
       body: { full_name: 'Test User', email: 'invalid-email', division_id: 1, role_id: 2, password: 'Password123!' },
     });
     assert(badEmailRes.status === 400, 'POST /api/users with invalid email rejected with 400');
 
     const shortPassRes = await request('/api/users', {
       method: 'POST',
-      token: adminToken,
+      token: superAdminToken,
       body: { full_name: 'Test User', email: testEmail, division_id: 1, role_id: 2, password: 'short' },
     });
     assert(shortPassRes.status === 400, 'POST /api/users with password < 8 chars rejected with 400');
 
     const badDivRes = await request('/api/users', {
       method: 'POST',
-      token: adminToken,
+      token: superAdminToken,
       body: { full_name: 'Test User', email: testEmail, division_id: 9999, role_id: 2, password: 'Password123!' },
     });
     assert(badDivRes.status === 400, 'POST /api/users with non-existent division rejected with 400');
 
     const badRoleRes = await request('/api/users', {
       method: 'POST',
-      token: adminToken,
+      token: superAdminToken,
       body: { full_name: 'Test User', email: testEmail, division_id: 1, role_id: 99, password: 'Password123!' },
     });
     assert(badRoleRes.status === 400, 'POST /api/users with non-existent role rejected with 400');
@@ -221,7 +260,7 @@ async function run() {
     // Valid user creation
     const createRes = await request('/api/users', {
       method: 'POST',
-      token: adminToken,
+      token: superAdminToken,
       body: {
         full_name: 'Test Modul 5B User',
         email: testEmail,
@@ -252,7 +291,7 @@ async function run() {
     // Duplicate email check
     const dupRes = await request('/api/users', {
       method: 'POST',
-      token: adminToken,
+      token: superAdminToken,
       body: {
         full_name: 'Duplicate Test',
         email: testEmail,
@@ -271,7 +310,7 @@ async function run() {
 
     const updateRes = await request(`/api/users/${createdTestUserId}`, {
       method: 'PUT',
-      token: adminToken,
+      token: superAdminToken,
       body: {
         full_name: 'Test Modul 5B User (Updated)',
         division_id: 2,
@@ -283,32 +322,32 @@ async function run() {
     assert(updateRes.body.data.division_id === 2, 'Division updated');
     assert(updateRes.body.data.hashed_password === undefined, 'hashed_password NOT present in update response');
 
-    // Admin self-protection: cannot demote self
+    // Super Admin self-protection: cannot demote self
     const demoteSelfRes = await request('/api/users/1', {
       method: 'PUT',
-      token: adminToken,
+      token: superAdminToken,
       body: {
         full_name: 'Administrator',
         division_id: 1,
         role_id: ROLE_ID.STAFF, // Trying to demote self
       },
     });
-    assert(demoteSelfRes.status === 403, 'Admin cannot demote own role (returns 403 FORBIDDEN)');
+    assert(demoteSelfRes.status === 403, 'Super Admin cannot demote own role (returns 403 FORBIDDEN)');
     const adminCheck = await userRepository.findById(1);
-    assert(adminCheck.role_id === ROLE_ID.ADMIN, 'Admin role preserved in database');
+    assert(adminCheck.role_id === ROLE_ID.SUPER_ADMIN, 'Super Admin role preserved in database');
 
     // -------------------------------------------------------------
     // Test Group 5: Account Status (Activation/Deactivation) & Session Invalidation
     // -------------------------------------------------------------
     console.log('\n--- Test Group 5: Account Status & Session Invalidation ---');
 
-    // Self-protection: Admin cannot deactivate own account
+    // Self-protection: Super Admin cannot deactivate own account
     const deactivateSelfRes = await request('/api/users/1/status', {
       method: 'PATCH',
-      token: adminToken,
+      token: superAdminToken,
       body: { is_active: false },
     });
-    assert(deactivateSelfRes.status === 403, 'Admin cannot deactivate own account (returns 403 FORBIDDEN)');
+    assert(deactivateSelfRes.status === 403, 'Super Admin cannot deactivate own account (returns 403 FORBIDDEN)');
 
     // Create active session for test user to verify invalidation
     await sessionRepository.createSession({
@@ -323,7 +362,7 @@ async function run() {
     // Deactivate test user
     const deactivateRes = await request(`/api/users/${createdTestUserId}/status`, {
       method: 'PATCH',
-      token: adminToken,
+      token: superAdminToken,
       body: { is_active: false },
     });
     assert(deactivateRes.status === 200, 'PATCH /api/users/:id/status deactivates account (200)');
@@ -347,7 +386,7 @@ async function run() {
     // Reactivate test user
     const reactivateRes = await request(`/api/users/${createdTestUserId}/status`, {
       method: 'PATCH',
-      token: adminToken,
+      token: superAdminToken,
       body: { is_active: true },
     });
     assert(reactivateRes.status === 200, 'PATCH /api/users/:id/status reactivates account (200)');
@@ -370,14 +409,14 @@ async function run() {
 
     const badResetRes = await request(`/api/users/${createdTestUserId}/reset-password`, {
       method: 'POST',
-      token: adminToken,
+      token: superAdminToken,
       body: { new_password: 'short' },
     });
     assert(badResetRes.status === 400, 'Reset password < 8 chars rejected with 400');
 
     const resetRes = await request(`/api/users/${createdTestUserId}/reset-password`, {
       method: 'POST',
-      token: adminToken,
+      token: superAdminToken,
       body: { new_password: 'BrandNewSecretPass456!' },
     });
     assert(resetRes.status === 200, 'POST /api/users/:id/reset-password succeeds (200)');
@@ -407,16 +446,16 @@ async function run() {
     // -------------------------------------------------------------
     console.log('\n--- Test Group 7: Reference Data & Module 5A Non-Regression ---');
 
-    const divRes = await request('/api/divisions', { token: adminToken });
+    const divRes = await request('/api/divisions', { token: superAdminToken });
     assert(divRes.status === 200, 'GET /api/divisions remains 200 OK');
 
-    const rolesRes = await request('/api/roles', { token: adminToken });
+    const rolesRes = await request('/api/roles', { token: superAdminToken });
     assert(rolesRes.status === 200, 'GET /api/roles remains 200 OK');
 
-    const catRes = await request('/api/categories', { token: adminToken });
+    const catRes = await request('/api/categories', { token: superAdminToken });
     assert(catRes.status === 200, 'Module 5A GET /api/categories remains 200 OK');
 
-    const tagRes = await request('/api/tags', { token: adminToken });
+    const tagRes = await request('/api/tags', { token: superAdminToken });
     assert(tagRes.status === 200, 'Module 5A GET /api/tags remains 200 OK');
   } finally {
     // Clean up test user
@@ -429,6 +468,7 @@ async function run() {
     if (server) {
       await new Promise((resolve) => server.close(resolve));
     }
+    await pool.end().catch(() => {});
   }
 
   console.log('\n===============================================================');
@@ -444,7 +484,8 @@ run()
   .then(() => {
     process.exit(0);
   })
-  .catch((err) => {
+  .catch(async (err) => {
     console.error('Test execution error:', err);
+    await pool.end().catch(() => {});
     process.exit(1);
   });

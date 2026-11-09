@@ -18,18 +18,38 @@ const { Router } = require('express');
 const contactController = require('../controllers/contact.controller');
 const authenticate = require('../middleware/authenticate');
 const requireRole = require('../middleware/requireRole');
-const { ROLE_ID } = require('../constants/roles');
+const { VALID_ROLE_IDS } = require('../constants/roles');
 
 const router = Router();
 
-// Read routes — accessible to all authenticated users (Admin & Staff)
-router.get('/', authenticate, contactController.getContactPersons);
-router.get('/reference-data', authenticate, contactController.getContactReferenceData);
-router.get('/:id', authenticate, contactController.getContactPersonById);
+// Read routes — accessible to all valid authenticated users (Staff, Admin, Super Admin)
+router.get('/', authenticate, requireRole(...VALID_ROLE_IDS), contactController.getContactPersons);
+router.get(
+  '/reference-data',
+  authenticate,
+  requireRole(...VALID_ROLE_IDS),
+  contactController.getContactReferenceData
+);
+router.get('/:id', authenticate, requireRole(...VALID_ROLE_IDS), contactController.getContactPersonById);
 
-// Mutation routes — restricted to Admin only
-router.post('/', authenticate, requireRole(ROLE_ID.ADMIN), contactController.createContactPerson);
-router.put('/:id', authenticate, requireRole(ROLE_ID.ADMIN), contactController.updateContactPerson);
-router.delete('/:id', authenticate, requireRole(ROLE_ID.ADMIN), contactController.deleteContactPerson);
+// Mutation routes — accessible to all valid authenticated users (Staff, Admin, Super Admin)
+router.post(
+  '/',
+  authenticate,
+  requireRole(...VALID_ROLE_IDS),
+  contactController.createContactPerson
+);
+router.put(
+  '/:id',
+  authenticate,
+  requireRole(...VALID_ROLE_IDS),
+  contactController.updateContactPerson
+);
+router.delete(
+  '/:id',
+  authenticate,
+  requireRole(...VALID_ROLE_IDS),
+  contactController.deleteContactPerson
+);
 
 module.exports = router;

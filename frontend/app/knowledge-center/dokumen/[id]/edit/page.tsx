@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useMemo, Suspense } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useAuth } from "@/lib/auth";
+import { useAuth, isAdminEquivalent, isStaff } from "@/lib/auth";
 import {
   ProtectedRoute,
   TopNavbar,
@@ -72,8 +72,8 @@ function EditKnowledgeCenterContent() {
   // Authorization check
   const isAuthorized = useMemo(() => {
     if (!user || !document) return false;
-    if (user.role.role_id === 1) return true; // Admin
-    if (user.role.role_id === 2) {
+    if (isAdminEquivalent(user)) return true; // Admin & Super Admin
+    if (isStaff(user)) {
       const isUploader = user.user_id === document.uploader.user_id;
       const divId = user.division?.division_id;
       const secId = document.section.section_id;
@@ -95,6 +95,7 @@ function EditKnowledgeCenterContent() {
                   name: user.full_name,
                   email: user.email,
                   role: user.role.role_name.toUpperCase(),
+                  roleId: user.role.role_id,
                 }
               : null
           }
@@ -223,6 +224,7 @@ function EditKnowledgeCenterContent() {
                 <DocumentForm
                   mode="edit"
                   module="knowledge_center"
+                  initialSectionId={document.section.section_id}
                   document={document}
                   onCancel={() => {
                     router.push(`/knowledge-center/dokumen/${document.document_id}`);

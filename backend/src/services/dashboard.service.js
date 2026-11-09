@@ -26,18 +26,36 @@ async function getDashboardStats() {
 }
 
 /**
- * Retrieves up to 5 latest documents across all modules.
+ * Retrieves latest documents across all modules within the rolling 30-day window.
+ * Supports compact mode (limit 5) and expanded mode (limit 10 per page) with pagination.
  *
  * @param {object} [params]
- * @param {number} [params.limit=5]
- * @returns {Promise<{ items: Array<object> }>}
+ * @param {number|string} [params.page=1]
+ * @param {number|string} [params.limit=5]
+ * @returns {Promise<{ items: Array<object>, pagination: { page: number, limit: number, total_items: number, total_pages: number } }>}
  */
 async function getRecentDocuments(params = {}) {
+  const safePage = Math.max(1, parseInt(params.page, 10) || 1);
   const rawLimit = parseInt(params.limit, 10) || 5;
-  const limit = Math.min(Math.max(1, rawLimit), 10);
-  const items = await documentRepository.findRecentDocuments({ limit });
+  const safeLimit = Math.min(Math.max(1, rawLimit), 50);
+
+  const result = await documentRepository.findRecentDocuments({
+    page: safePage,
+    limit: safeLimit,
+  });
+
+  const items = result.items || result || [];
+  const totalItems = typeof result.totalItems === 'number' ? result.totalItems : items.length;
+  const totalPages = totalItems === 0 ? 0 : Math.ceil(totalItems / safeLimit);
+
   return {
     items,
+    pagination: {
+      page: safePage,
+      limit: safeLimit,
+      total_items: totalItems,
+      total_pages: totalPages,
+    },
   };
 }
 

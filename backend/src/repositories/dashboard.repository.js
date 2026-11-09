@@ -23,9 +23,9 @@ async function getStats() {
   ] = await Promise.all([
     pool.query('SELECT COUNT(*) AS total FROM weekly_meetings'),
     pool.query("SELECT COUNT(*) AS total FROM sections WHERE module = 'program'"),
-    pool.query("SELECT COUNT(*) AS total FROM documents WHERE module = 'program'"),
-    pool.query("SELECT COUNT(*) AS total FROM documents WHERE module = 'knowledge_center'"),
-    pool.query("SELECT COUNT(*) AS total FROM documents WHERE module = 'sop'"),
+    pool.query("SELECT COUNT(*) AS total FROM documents WHERE module = 'program' AND deleted_at IS NULL"),
+    pool.query("SELECT COUNT(*) AS total FROM documents WHERE module = 'knowledge_center' AND deleted_at IS NULL"),
+    pool.query("SELECT COUNT(*) AS total FROM documents WHERE module = 'sop' AND deleted_at IS NULL"),
     pool.query('SELECT COUNT(*) AS total FROM contact_persons'),
   ]);
 

@@ -203,44 +203,61 @@ async function run() {
       assert(res.status === 401, 'DELETE /api/weekly-meetings/photos/1 without token returns 401 UNAUTHORIZED');
     }
 
-    // Staff write restrictions (403)
+    // Staff permissions & evidence requirement (Full CRUD with required evidence)
     {
-      const form = new FormData();
-      form.append('meeting_date', '2026-10-22');
-      form.append('agenda', '[TEST-MODUL-7] Staff create attempt');
+      // 1. Creation without evidence (photos or has_document) is rejected
+      const formNoEvidence = new FormData();
+      formNoEvidence.append('meeting_date', '2026-10-22');
+      formNoEvidence.append('agenda', '[TEST-MODUL-7] Staff create attempt without evidence');
+      formNoEvidence.append('summary', 'Ringkasan rapat staf tanpa bukti foto atau dokumen.');
       const res = await request('/api/weekly-meetings', {
         method: 'POST',
         token: staffToken,
-        formData: form,
+        formData: formNoEvidence,
       });
-      assert(res.status === 403, 'POST /api/weekly-meetings with Staff token returns 403 FORBIDDEN');
+      assert(res.status === 400, 'POST /api/weekly-meetings without photo/document evidence returns 400 VALIDATION_ERROR');
     }
 
     {
-      const form = new FormData();
-      form.append('agenda', '[TEST-MODUL-7] Staff update attempt');
-      const res = await request('/api/weekly-meetings/1', {
-        method: 'PUT',
+      // 2. Creation WITH valid evidence (has_document: 'true') succeeds (Full CRUD)
+      const formValidStaff = new FormData();
+      formValidStaff.append('meeting_date', '2026-10-22');
+      formValidStaff.append('agenda', '[TEST-MODUL-7] Staff valid meeting');
+      formValidStaff.append('summary', 'Notulen rapat koordinasi staf yang valid.');
+      formValidStaff.append('has_document', 'true');
+      const res = await request('/api/weekly-meetings', {
+        method: 'POST',
         token: staffToken,
-        formData: form,
+        formData: formValidStaff,
       });
-      assert(res.status === 403, 'PUT /api/weekly-meetings/1 with Staff token returns 403 FORBIDDEN');
+      assert(res.status === 201, 'POST /api/weekly-meetings with Staff token and evidence returns 201 CREATED (Full CRUD)');
+      const staffMeetingId = res.body?.data?.meeting_id;
+
+      if (staffMeetingId) {
+        // Staff update
+        const formUpdate = new FormData();
+        formUpdate.append('agenda', '[TEST-MODUL-7] Staff updated meeting');
+        const resUpdate = await request(`/api/weekly-meetings/${staffMeetingId}`, {
+          method: 'PUT',
+          token: staffToken,
+          formData: formUpdate,
+        });
+        assert(resUpdate.status === 200, 'PUT /api/weekly-meetings/:id with Staff token returns 200 OK');
+
+        // Staff delete
+        const resDelete = await request(`/api/weekly-meetings/${staffMeetingId}`, {
+          method: 'DELETE',
+          token: staffToken,
+        });
+        assert(resDelete.status === 200, 'DELETE /api/weekly-meetings/:id with Staff token returns 200 OK');
+      }
     }
 
+    // Negative guard: invalid role rejected with 403
     {
-      const res = await request('/api/weekly-meetings/1', {
-        method: 'DELETE',
-        token: staffToken,
-      });
-      assert(res.status === 403, 'DELETE /api/weekly-meetings/1 with Staff token returns 403 FORBIDDEN');
-    }
-
-    {
-      const res = await request('/api/weekly-meetings/photos/1', {
-        method: 'DELETE',
-        token: staffToken,
-      });
-      assert(res.status === 403, 'DELETE /api/weekly-meetings/photos/1 with Staff token returns 403 FORBIDDEN');
+      const invalidToken = signAccessToken({ userId: 9999, roleId: 999 });
+      const res = await request('/api/weekly-meetings', { token: invalidToken });
+      assert(res.status === 403, 'GET /api/weekly-meetings with invalid role token returns 403 FORBIDDEN');
     }
 
     // Staff read permission (200)

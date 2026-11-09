@@ -15,17 +15,32 @@ const { Router } = require('express');
 const categoryController = require('../controllers/category.controller');
 const authenticate = require('../middleware/authenticate');
 const requireRole = require('../middleware/requireRole');
-const { ROLE_ID } = require('../constants/roles');
+const { VALID_ROLE_IDS, SYSTEM_MANAGEMENT_ROLE_IDS } = require('../constants/roles');
 
 const router = Router();
 
-// Read routes — all authenticated users
-router.get('/', authenticate, categoryController.getCategories);
-router.get('/:id', authenticate, categoryController.getCategoryById);
+// Read routes — all valid authenticated users (used by document catalog filters and upload/edit forms)
+router.get('/', authenticate, requireRole(...VALID_ROLE_IDS), categoryController.getCategories);
+router.get('/:id', authenticate, requireRole(...VALID_ROLE_IDS), categoryController.getCategoryById);
 
-// Mutation routes — Admin only
-router.post('/', authenticate, requireRole(ROLE_ID.ADMIN), categoryController.createCategory);
-router.put('/:id', authenticate, requireRole(ROLE_ID.ADMIN), categoryController.updateCategory);
-router.delete('/:id', authenticate, requireRole(ROLE_ID.ADMIN), categoryController.deleteCategory);
+// Mutation routes (Kelola Sistem) — Super Admin only
+router.post(
+  '/',
+  authenticate,
+  requireRole(...SYSTEM_MANAGEMENT_ROLE_IDS),
+  categoryController.createCategory
+);
+router.put(
+  '/:id',
+  authenticate,
+  requireRole(...SYSTEM_MANAGEMENT_ROLE_IDS),
+  categoryController.updateCategory
+);
+router.delete(
+  '/:id',
+  authenticate,
+  requireRole(...SYSTEM_MANAGEMENT_ROLE_IDS),
+  categoryController.deleteCategory
+);
 
 module.exports = router;

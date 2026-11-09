@@ -156,12 +156,13 @@ export function WeeklyMeetingDetail({
         )}
       </div>
 
-      {/* Document Attachment Section */}
+      {/* Document Attachment Section (View Mode - Read & Download Only) */}
       <MeetingDocumentSection
         meetingId={meeting.meeting_id}
         document={meeting.document}
         isAdmin={isAdmin}
         onDocumentUpdated={onDocumentUpdated || (() => {})}
+        mode="view"
       />
 
       {/* Photo Gallery Section */}

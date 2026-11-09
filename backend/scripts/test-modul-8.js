@@ -150,8 +150,8 @@ async function run() {
   // STEP 0: Preflight Safety Guard & Test Database Isolation
   // ---------------------------------------------------------------------------
   console.log('--- 0. Preflight Safety Guard & Isolation Verification ---');
-  await assertTestDatabaseIsolated(pool);
-  assert(true, 'Test isolation confirmed: active database is "madani_infosphere_test"');
+  const isolation = await assertTestDatabaseIsolated(pool);
+  assert(true, `Test isolation confirmed: active database is "${isolation.activeDb}"`);
 
   // Start test server on random ephemeral port
   await new Promise((resolve) => {
@@ -218,7 +218,7 @@ async function run() {
       assert(res.status === 401, 'Unauthenticated DELETE /api/contact-persons/1 returns 401 UNAUTHENTICATED');
     }
 
-    // 1.2 Staff Role Permissions: Read allowed (200), Mutations forbidden (403)
+    // 1.2 Staff Role Permissions: Full CRUD allowed per current system specification
     {
       const res = await request('/api/contact-persons', { token: staffToken });
       assert(res.status === 200, 'Staff GET /api/contact-persons returns 200 OK');
@@ -229,33 +229,49 @@ async function run() {
       assert(res.status === 200, 'Staff GET /api/contact-persons/reference-data returns 200 OK');
     }
 
+    let staffTestContactId = null;
     {
       const res = await request('/api/contact-persons', {
         method: 'POST',
         token: staffToken,
         body: {
-          name: `${TEST_PREFIX} Staff Forbidden Contact`,
-          email: 'staff.forbidden@example.org',
+          name: `${TEST_PREFIX} Staff Permitted Contact`,
+          organization: 'Madani Staff Institute',
+          position: 'Peneliti Muda',
+          category: 'CSO',
+          classification: 'Internal',
+          email: 'staff.permitted@example.org',
+          phone: '+6281234567890',
+          country: 'ID',
         },
       });
-      assert(res.status === 403, 'Staff POST /api/contact-persons returns 403 FORBIDDEN');
+      assert(res.status === 201, 'Staff POST /api/contact-persons returns 201 CREATED (Full CRUD)');
+      staffTestContactId = res.body?.data?.contact_id;
+      if (staffTestContactId) {
+        createdContactIds.push(staffTestContactId);
+      }
     }
 
-    {
-      const res = await request('/api/contact-persons/1', {
+    if (staffTestContactId) {
+      const resPut = await request(`/api/contact-persons/${staffTestContactId}`, {
         method: 'PUT',
         token: staffToken,
-        body: { name: 'Staff Updated Name' },
+        body: { position: 'Peneliti Madya' },
       });
-      assert(res.status === 403, 'Staff PUT /api/contact-persons/1 returns 403 FORBIDDEN');
-    }
+      assert(resPut.status === 200, 'Staff PUT /api/contact-persons/:id returns 200 OK');
 
-    {
-      const res = await request('/api/contact-persons/1', {
+      const resDel = await request(`/api/contact-persons/${staffTestContactId}`, {
         method: 'DELETE',
         token: staffToken,
       });
-      assert(res.status === 403, 'Staff DELETE /api/contact-persons/1 returns 403 FORBIDDEN');
+      assert(resDel.status === 200, 'Staff DELETE /api/contact-persons/:id returns 200 OK');
+    }
+
+    // Negative guard: invalid role token rejected with 403
+    {
+      const invalidRoleToken = signAccessToken({ userId: 9999, roleId: 999 });
+      const res = await request('/api/contact-persons', { token: invalidRoleToken });
+      assert(res.status === 403, 'Invalid role_id request to /api/contact-persons returns 403 FORBIDDEN');
     }
 
     // -------------------------------------------------------------------------

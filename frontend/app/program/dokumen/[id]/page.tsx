@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useMemo, Suspense } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { useAuth } from "@/lib/auth";
+import { useAuth, isAdminEquivalent, isStaff } from "@/lib/auth";
 import {
   ProtectedRoute,
   TopNavbar,
@@ -16,10 +16,16 @@ import {
   InlineAlert,
   ConfirmDialog,
 } from "@/components/ui";
+import {
+  DocumentAuditTimeline,
+  DocumentPreviewSection,
+  DocumentPhotoGallery,
+} from "@/components/documents";
 import { documentApi, ApiClientError } from "@/lib/api-client";
 import type { DocumentItem, DocumentIndexStatus } from "@/types";
 
-function formatFileSize(bytes: number): string {
+function formatFileSize(bytes: number | null | undefined): string {
+  if (bytes === null || bytes === undefined) return "-";
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -143,8 +149,8 @@ function DocumentDetailContent() {
   // Edit permission check
   const canEdit = useMemo(() => {
     if (!user || !document) return false;
-    if (user.role.role_id === 1) return true; // Admin
-    if (user.role.role_id === 2) {
+    if (isAdminEquivalent(user)) return true; // Admin & Super Admin
+    if (isStaff(user)) {
       // Staff: owner within division section
       const isUploader = user.user_id === document.uploader.user_id;
       const isAuthorizedSection =
@@ -176,7 +182,7 @@ function DocumentDetailContent() {
     }
   };
 
-  const isAdmin = user?.role?.role_id === 1;
+  const isAdmin = isAdminEquivalent(user);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -199,7 +205,7 @@ function DocumentDetailContent() {
     }
   };
 
-  const fileExtension = document
+  const fileExtension = document?.file_name
     ? document.file_name.split(".").pop()?.toUpperCase() || "BERKAS"
     : "BERKAS";
 
@@ -216,6 +222,7 @@ function DocumentDetailContent() {
                   name: user.full_name,
                   email: user.email,
                   role: user.role.role_name.toUpperCase(),
+                  roleId: user.role.role_id,
                 }
               : null
           }
@@ -333,7 +340,7 @@ function DocumentDetailContent() {
                 {/* 1. Top Section: Main Card (Left) + Informasi Tambahan (Right) */}
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
                   {/* Left Column: Title & Key Metadata Card */}
-                  <div className="lg:col-span-2 bg-white rounded-2xl p-6 sm:p-8 border border-border-default/80 shadow-xs flex flex-col justify-between">
+                  <div className="lg:col-span-2 bg-white rounded-2xl p-6 sm:p-8 border border-border-default/80 shadow-xs flex flex-col justify-between min-w-0">
                     <div>
                       {/* Badges: Category, Tags, Index Status */}
                       <div className="flex items-center gap-2 flex-wrap mb-3.5">
@@ -360,7 +367,7 @@ function DocumentDetailContent() {
                       </div>
 
                       {/* Main Document Title */}
-                      <h1 className="font-heading font-bold text-2xl sm:text-3xl text-text-primary tracking-tight leading-snug mb-4">
+                      <h1 className="font-heading font-bold text-2xl sm:text-3xl text-text-primary tracking-tight leading-snug mb-4 break-words">
                         {document.title}
                       </h1>
 
@@ -384,34 +391,52 @@ function DocumentDetailContent() {
                           <svg className="w-4 h-4 text-text-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.5L19 7.5V19a2 2 0 01-2 2z" />
                           </svg>
-                          <span>{fileExtension} ({formatFileSize(document.file_size)})</span>
+                          <span>
+                            {document.source_type === "google_drive"
+                              ? "Google Drive (Cloud)"
+                              : `${fileExtension} (${formatFileSize(document.file_size)})`}
+                          </span>
                         </div>
                       </div>
                     </div>
 
                     {/* Actions Row matching Mockup */}
                     <div className="pt-6 mt-6 border-t border-border-default/60 flex items-center gap-3 flex-wrap">
-                      <Button
-                        variant="primary"
-                        size="md"
-                        onClick={handleDownload}
-                        disabled={isDownloading}
-                        className="bg-[#366B14] hover:bg-[#2E5124] text-white border-transparent"
-                        leftIcon={
-                          isDownloading ? (
-                            <svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
-                              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
-                            </svg>
-                          ) : (
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-                            </svg>
-                          )
-                        }
-                      >
-                        {isDownloading ? "Mengunduh Berkas..." : "Unduh Dokumen"}
-                      </Button>
+                      {document.source_type === "google_drive" && document.external_url ? (
+                        <a
+                          href={document.external_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold bg-[#2563EB] hover:bg-[#1D4ED8] text-white transition-colors shadow-2xs"
+                        >
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                          </svg>
+                          Buka di Google Drive ↗
+                        </a>
+                      ) : (
+                        <Button
+                          variant="primary"
+                          size="md"
+                          onClick={handleDownload}
+                          disabled={isDownloading}
+                          className="bg-[#366B14] hover:bg-[#2E5124] text-white border-transparent"
+                          leftIcon={
+                            isDownloading ? (
+                              <svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+                                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
+                              </svg>
+                            ) : (
+                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                              </svg>
+                            )
+                          }
+                        >
+                          {isDownloading ? "Mengunduh Berkas..." : "Unduh Dokumen"}
+                        </Button>
+                      )}
 
                       {canEdit && (
                         <Button
@@ -501,8 +526,19 @@ function DocumentDetailContent() {
                       <span>Tahun Dokumen:</span>
                       <strong className="text-text-primary font-semibold">{document.year}</strong>
                     </div>
+
+                    {/* Riwayat Dokumen (Document Audit Trail) */}
+                    <div className="pt-3 border-t border-border-default/40">
+                      <DocumentAuditTimeline documentId={document.document_id} />
+                    </div>
                   </div>
                 </div>
+
+                {/* Document Preview Section */}
+                <DocumentPreviewSection
+                  document={document}
+                  onDownload={handleDownload}
+                />
 
                 {/* 2. Middle Section: Deskripsi Dokumen */}
                 <div className="bg-white rounded-2xl p-6 sm:p-8 border border-border-default/80 shadow-xs">
@@ -510,7 +546,7 @@ function DocumentDetailContent() {
                     Deskripsi Dokumen
                   </h2>
                   {document.description ? (
-                    <p className="font-sans text-sm sm:text-base text-text-primary/90 leading-relaxed whitespace-pre-line">
+                    <p className="font-sans text-sm sm:text-base text-text-primary/90 leading-relaxed whitespace-pre-line break-words">
                       {document.description}
                     </p>
                   ) : (
@@ -537,6 +573,9 @@ function DocumentDetailContent() {
                     </div>
                   )}
                 </div>
+
+                {/* Multi-Photo Attachment Gallery */}
+                <DocumentPhotoGallery documentId={document.document_id} />
 
                 {/* 3. Bottom Section: Metadata Klasifikasi */}
                 <div className="bg-white rounded-2xl p-6 sm:p-8 border border-border-default/80 shadow-xs">

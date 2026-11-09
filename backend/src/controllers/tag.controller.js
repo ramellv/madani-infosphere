@@ -72,7 +72,17 @@ async function createTag(req, res, next) {
       throw new AppError('VALIDATION_ERROR', 400, 'Validasi tag gagal.', details);
     }
 
-    const created = await tagService.createTag(parseResult.data);
+    const actorUser = req.authSafeUser || req.user;
+    const requestContext = {
+      ip: req.ip,
+      userAgent: req.headers['user-agent'],
+    };
+
+    const created = await tagService.createTag(
+      parseResult.data,
+      actorUser,
+      requestContext
+    );
     res.status(201).json({
       data: created,
     });
@@ -96,7 +106,18 @@ async function updateTag(req, res, next) {
       throw new AppError('VALIDATION_ERROR', 400, 'Validasi tag gagal.', details);
     }
 
-    const updated = await tagService.updateTag(req.params.id, parseResult.data);
+    const actorUser = req.authSafeUser || req.user;
+    const requestContext = {
+      ip: req.ip,
+      userAgent: req.headers['user-agent'],
+    };
+
+    const updated = await tagService.updateTag(
+      req.params.id,
+      parseResult.data,
+      actorUser,
+      requestContext
+    );
     res.status(200).json({
       data: updated,
     });
@@ -111,7 +132,17 @@ async function updateTag(req, res, next) {
  */
 async function deleteTag(req, res, next) {
   try {
-    const result = await tagService.deleteTag(req.params.id);
+    const actorUser = req.authSafeUser || req.user;
+    const requestContext = {
+      ip: req.ip,
+      userAgent: req.headers['user-agent'],
+    };
+
+    const result = await tagService.deleteTag(
+      req.params.id,
+      actorUser,
+      requestContext
+    );
     res.status(200).json({
       data: result,
     });

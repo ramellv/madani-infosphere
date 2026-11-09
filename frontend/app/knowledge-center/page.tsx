@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useMemo, useCallback, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useAuth } from "@/lib/auth";
+import { useAuth, isAdminEquivalent, isStaff, canManageContacts } from "@/lib/auth";
 import {
   ProtectedRoute,
   TopNavbar,
@@ -27,6 +27,7 @@ import {
   contactPersonApi,
   ApiClientError,
 } from "@/lib/api-client";
+import { formatRelevancePercentage } from "@/lib/document-utils";
 import type {
   Section,
   Category,
@@ -184,12 +185,12 @@ function KnowledgeCenterContent() {
   const searchParams = useSearchParams();
   const { user, logout } = useAuth();
 
-  const isAdmin = user?.role?.role_id === 1 || user?.role?.role_name?.toUpperCase() === "ADMIN";
-  const isStaff = user?.role?.role_id === 2 || user?.role?.role_name?.toUpperCase() === "STAFF";
+  const isAdmin = isAdminEquivalent(user);
+  const isStaffUser = isStaff(user);
 
   const isUserDivision = useCallback(
     (secId: number | undefined) => {
-      if (!isStaff || !user?.division || !secId) return false;
+      if (!isStaffUser || !user?.division || !secId) return false;
       const divId = user.division.division_id;
       // Staff Division 7 (Komunikasi) -> Section 6
       if (divId === 7 && secId === 6) return true;
@@ -197,7 +198,7 @@ function KnowledgeCenterContent() {
       if (divId === 9 && [5, 7, 11].includes(secId)) return true;
       return false;
     },
-    [isStaff, user]
+    [isStaffUser, user]
   );
 
   // Master data state
@@ -424,7 +425,14 @@ function KnowledgeCenterContent() {
         const res = await documentApi.getDocuments(params);
 
         if (!isMounted) return;
-        setDocuments(res.items);
+        const validItems = debouncedSearch
+          ? (res.items || []).filter(
+              (item) =>
+                item.similarity_score === undefined ||
+                formatRelevancePercentage(item.similarity_score) !== null
+            )
+          : res.items;
+        setDocuments(validItems);
         setPagination(res.pagination);
       } catch (err) {
         if (!isMounted) return;
@@ -458,16 +466,16 @@ function KnowledgeCenterContent() {
   const canUploadToCurrentSection = useMemo(() => {
     if (!activeSection || !user) return false;
     if (isAdmin) return true;
-    if (isStaff && user.division) {
+    if (isStaffUser && user.division) {
       return isUserDivision(activeSection.section_id);
     }
     return false;
-  }, [activeSection, user, isAdmin, isStaff, isUserDivision]);
+  }, [activeSection, user, isAdmin, isStaffUser, isUserDivision]);
 
   const canEditDocument = (doc: DocumentItem): boolean => {
     if (!user) return false;
     if (isAdmin) return true;
-    if (isStaff) {
+    if (isStaffUser) {
       const isUploader = user.user_id === doc.uploader.user_id;
       return Boolean(isUploader && isUserDivision(doc.section.section_id));
     }
@@ -516,6 +524,7 @@ function KnowledgeCenterContent() {
                   name: user.full_name,
                   email: user.email,
                   role: user.role.role_name.toUpperCase(),
+                  roleId: user.role.role_id,
                 }
               : null
           }
@@ -1297,16 +1306,22 @@ function KnowledgeCenterContent() {
                                 </span>
                               )}
 
-                              {doc.similarity_score !== undefined && (
-                                <Badge
-                                  variant="primary"
-                                  size="sm"
-                                  className="bg-primary/10 text-primary border-primary/20 text-[10px]"
-                                  title={`Tingkat kesesuaian: ${Math.round(doc.similarity_score * 100)}% (berdasarkan ${doc.match_type === "content" ? "isi berkas" : doc.match_type === "metadata" ? "judul & deskripsi" : "isi dan informasi berkas"})`}
-                                >
-                                  {Math.round(doc.similarity_score * 100)}% relevan
-                                </Badge>
-                              )}
+                              {(() => {
+                                const relevancePercent = formatRelevancePercentage(
+                                  doc.similarity_score
+                                );
+                                if (relevancePercent === null) return null;
+                                return (
+                                  <Badge
+                                    variant="primary"
+                                    size="sm"
+                                    className="bg-primary/10 text-primary border-primary/20 text-[10px]"
+                                    title={`Tingkat kesesuaian: ${relevancePercent}% (berdasarkan ${doc.match_type === "content" ? "isi berkas" : doc.match_type === "metadata" ? "judul & deskripsi" : "isi dan informasi berkas"})`}
+                                  >
+                                    {relevancePercent}% relevan
+                                  </Badge>
+                                );
+                              })()}
                             </div>
                           </div>
 
@@ -1335,37 +1350,17 @@ function KnowledgeCenterContent() {
                               </div>
                             </div>
 
-                            {/* Document Card Actions: Unduh & Edit */}
+                            {/* Document Card Actions: Unduh / Buka & Edit */}
                             <div className="flex items-center gap-1.5 shrink-0">
-                              <button
-                                type="button"
-                                onClick={(e) => handleDownload(e, doc)}
-                                disabled={downloadingDocId === doc.document_id}
-                                className="px-2.5 py-1.5 text-xs font-semibold text-text-secondary hover:text-[#805534] hover:bg-[#FAF4F0] rounded-lg transition-colors inline-flex items-center gap-1.5 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary"
-                                title="Unduh Berkas Dokumen"
-                              >
-                                {downloadingDocId === doc.document_id ? (
-                                  <svg
-                                    className="w-3.5 h-3.5 animate-spin text-[#805534]"
-                                    fill="none"
-                                    viewBox="0 0 24 24"
-                                    aria-hidden="true"
-                                  >
-                                    <circle
-                                      className="opacity-25"
-                                      cx="12"
-                                      cy="12"
-                                      r="10"
-                                      stroke="currentColor"
-                                      strokeWidth="4"
-                                    />
-                                    <path
-                                      className="opacity-75"
-                                      fill="currentColor"
-                                      d="M4 12a8 8 0 018-8v8H4z"
-                                    />
-                                  </svg>
-                                ) : (
+                              {doc.source_type === "google_drive" && doc.external_url ? (
+                                <a
+                                  href={doc.external_url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="px-2.5 py-1.5 text-xs font-semibold text-blue-700 hover:text-blue-800 hover:bg-blue-50 rounded-lg transition-colors inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-500"
+                                  title="Buka di Google Drive"
+                                >
                                   <svg
                                     className="w-3.5 h-3.5"
                                     fill="none"
@@ -1377,16 +1372,63 @@ function KnowledgeCenterContent() {
                                       strokeLinecap="round"
                                       strokeLinejoin="round"
                                       strokeWidth="2"
-                                      d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"
+                                      d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"
                                     />
                                   </svg>
-                                )}
-                                <span>
-                                  {downloadingDocId === doc.document_id
-                                    ? "Mengunduh..."
-                                    : "Unduh"}
-                                </span>
-                              </button>
+                                  <span>Buka di Google Drive</span>
+                                </a>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={(e) => handleDownload(e, doc)}
+                                  disabled={downloadingDocId === doc.document_id}
+                                  className="px-2.5 py-1.5 text-xs font-semibold text-text-secondary hover:text-[#805534] hover:bg-[#FAF4F0] rounded-lg transition-colors inline-flex items-center gap-1.5 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary"
+                                  title="Unduh Berkas Dokumen"
+                                >
+                                  {downloadingDocId === doc.document_id ? (
+                                    <svg
+                                      className="w-3.5 h-3.5 animate-spin text-[#805534]"
+                                      fill="none"
+                                      viewBox="0 0 24 24"
+                                      aria-hidden="true"
+                                    >
+                                      <circle
+                                        className="opacity-25"
+                                        cx="12"
+                                        cy="12"
+                                        r="10"
+                                        stroke="currentColor"
+                                        strokeWidth="4"
+                                      />
+                                      <path
+                                        className="opacity-75"
+                                        fill="currentColor"
+                                        d="M4 12a8 8 0 018-8v8H4z"
+                                      />
+                                    </svg>
+                                  ) : (
+                                    <svg
+                                      className="w-3.5 h-3.5"
+                                      fill="none"
+                                      stroke="currentColor"
+                                      viewBox="0 0 24 24"
+                                      aria-hidden="true"
+                                    >
+                                      <path
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
+                                        strokeWidth="2"
+                                        d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"
+                                      />
+                                    </svg>
+                                  )}
+                                  <span>
+                                    {downloadingDocId === doc.document_id
+                                      ? "Mengunduh..."
+                                      : "Unduh"}
+                                  </span>
+                                </button>
+                              )}
 
                               {canEditDocument(doc) && (
                                 <button
@@ -1441,7 +1483,7 @@ function KnowledgeCenterContent() {
             {/* ============================================================== */}
             {activeTabKey === "kontak" && (
               <ContactDirectory
-                isAdmin={isAdmin}
+                isAdmin={canManageContacts(user)}
                 onStatsUpdate={(total) => setContactTotalCount(total)}
               />
             )}

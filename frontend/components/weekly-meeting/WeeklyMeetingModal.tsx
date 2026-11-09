@@ -6,7 +6,7 @@ import { WeeklyMeetingList } from "./WeeklyMeetingList";
 import { WeeklyMeetingDetail } from "./WeeklyMeetingDetail";
 import { WeeklyMeetingFormModal } from "./WeeklyMeetingFormModal";
 import { weeklyMeetingApi, ApiClientError } from "@/lib/api-client";
-import { useAuth } from "@/lib/auth";
+import { useAuth, canManageWeeklyMeetings } from "@/lib/auth";
 import type { WeeklyMeetingItem, WeeklyMeetingPagination } from "@/types";
 
 export interface WeeklyMeetingModalProps {
@@ -21,7 +21,7 @@ function WeeklyMeetingModalContent({
   onStatsUpdate,
 }: WeeklyMeetingModalProps) {
   const { user } = useAuth();
-  const isAdmin = user?.role?.role_id === 1;
+  const canManage = canManageWeeklyMeetings(user);
 
   // View state: 'list' | 'detail'
   const [activeView, setActiveView] = useState<"list" | "detail">("list");
@@ -263,8 +263,8 @@ function WeeklyMeetingModalContent({
               totalItems={pagination?.total_items}
               onLoadMore={handleLoadMore}
               onSelectMeeting={handleSelectMeeting}
-              onCreateNew={isAdmin ? handleOpenCreate : undefined}
-              isAdmin={isAdmin}
+              onCreateNew={canManage ? handleOpenCreate : undefined}
+              isAdmin={canManage}
               error={error}
               onRetry={loadMeetings}
             />
@@ -273,9 +273,9 @@ function WeeklyMeetingModalContent({
               <WeeklyMeetingDetail
                 meeting={selectedMeeting}
                 onBack={() => setActiveView("list")}
-                onEdit={isAdmin ? handleOpenEdit : undefined}
-                onDelete={isAdmin ? handleRequestDelete : undefined}
-                isAdmin={isAdmin}
+                onEdit={canManage ? handleOpenEdit : undefined}
+                onDelete={canManage ? handleRequestDelete : undefined}
+                isAdmin={canManage}
                 isDeleting={isDeleting && meetingToDelete?.meeting_id === selectedMeeting.meeting_id}
               />
             )
@@ -284,7 +284,7 @@ function WeeklyMeetingModalContent({
       </Modal>
 
       {/* Admin Create / Edit Modal */}
-      {isAdmin && (
+      {canManage && (
         <WeeklyMeetingFormModal
           isOpen={isFormOpen}
           onClose={() => setIsFormOpen(false)}
@@ -295,7 +295,7 @@ function WeeklyMeetingModalContent({
       )}
 
       {/* Delete Meeting Confirmation Dialog */}
-      {isAdmin && (
+      {canManage && (
         <ConfirmDialog
           isOpen={meetingToDelete !== null}
           onClose={() => {

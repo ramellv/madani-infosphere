@@ -5,6 +5,9 @@
  * Automated test suite for Modul 4A: Backend Extension & Program Regression Protection.
  */
 
+// Force test environment mode before any module loading
+process.env.NODE_ENV = 'test';
+
 const path = require('path');
 const fs = require('fs');
 const pool = require('../src/db/pool');
@@ -12,6 +15,7 @@ const env = require('../src/config/env');
 const documentService = require('../src/services/document.service');
 const { ROLE_ID } = require('../src/constants/roles');
 const { ALLOWED_MODULES, DIVISION_SECTION_PERMISSIONS } = require('../src/constants/permissions');
+const { assertTestDatabaseIsolated } = require('../src/utils/testGuard');
 
 let testsPassed = 0;
 let testsFailed = 0;
@@ -55,6 +59,9 @@ async function run() {
   console.log('===============================================================');
   console.log('RUNNING MODUL 4A BACKEND EXTENSION & REGRESSION TEST SUITE');
   console.log('===============================================================\n');
+
+  // 0. Preflight safety guard: enforce test isolation before any DB query or file write
+  await assertTestDatabaseIsolated(pool);
 
   const adminUser = { user_id: 1, role_id: ROLE_ID.ADMIN };
   const staffProgram1User = { user_id: 12, role_id: ROLE_ID.STAFF }; // Ramel: Division 1
@@ -400,10 +407,12 @@ async function run() {
   console.log(`TEST SUMMARY: ${testsPassed} PASSED, ${testsFailed} FAILED`);
   console.log('===============================================================');
 
+  await pool.end().catch(() => {});
   process.exit(testsFailed === 0 ? 0 : 1);
 }
 
-run().catch((err) => {
+run().catch(async (err) => {
   console.error('Fatal test error:', err);
+  await pool.end().catch(() => {});
   process.exit(1);
 });

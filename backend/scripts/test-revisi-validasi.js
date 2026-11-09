@@ -105,8 +105,8 @@ async function run() {
   console.log('======================================================================\n');
 
   // Isolation check
-  await assertTestDatabaseIsolated(pool);
-  assert(true, 'Isolasi database test terkonfirmasi ("madani_infosphere_test")');
+  const isolation = await assertTestDatabaseIsolated(pool);
+  assert(true, `Isolasi database test terkonfirmasi ("${isolation.activeDb}")`);
 
   // Start test server
   await new Promise((resolve) => {
@@ -368,33 +368,50 @@ async function run() {
     }
 
     // -------------------------------------------------------------------------
-    // TEST 9: Staff tetap tidak dapat membuat, mengedit, atau menghapus kontak
+    // TEST 9: Staff memiliki izin Full CRUD Contact Person (Role Guard & Otorisasi Mandiri)
     // -------------------------------------------------------------------------
-    console.log('\n--- Uji 9: Keamanan RBAC — Staff Dilarang Mutasi Kontak ---');
+    console.log('\n--- Uji 9: Keamanan RBAC — Staff Memiliki Akses CRUD Contact Person ---');
+    let staffContactId = null;
     {
+      const staffPayload = {
+        ...validTemplate,
+        name: `${TEST_PREFIX} Kontak Buatan Staff`,
+        email: 'staff.created@madani.org',
+      };
       const res = await request('/api/contact-persons', {
         method: 'POST',
         token: staffToken,
-        body: validTemplate,
+        body: staffPayload,
       });
-      assert(res.status === 403, 'Staff POST /api/contact-persons menghasilkan 403 FORBIDDEN');
+      assert(res.status === 201, 'Staff POST /api/contact-persons menghasilkan 201 CREATED');
+      staffContactId = res.body?.data?.contact_id;
+      if (staffContactId) {
+        createdContactIds.push(staffContactId);
+      }
     }
 
-    {
-      const res = await request(`/api/contact-persons/${legacyContactId}`, {
+    if (staffContactId) {
+      const resPut = await request(`/api/contact-persons/${staffContactId}`, {
         method: 'PUT',
         token: staffToken,
-        body: { name: 'Staff Hacking Attempt' },
+        body: { position: 'Staff Peneliti Senior' },
       });
-      assert(res.status === 403, 'Staff PUT /api/contact-persons/:id menghasilkan 403 FORBIDDEN');
-    }
+      assert(resPut.status === 200, 'Staff PUT /api/contact-persons/:id menghasilkan 200 OK');
 
-    {
-      const res = await request(`/api/contact-persons/${legacyContactId}`, {
+      const resDel = await request(`/api/contact-persons/${staffContactId}`, {
         method: 'DELETE',
         token: staffToken,
       });
-      assert(res.status === 403, 'Staff DELETE /api/contact-persons/:id menghasilkan 403 FORBIDDEN');
+      assert(resDel.status === 200, 'Staff DELETE /api/contact-persons/:id menghasilkan 200 OK');
+    }
+
+    // Negative guard: unauthenticated request rejected with 401
+    {
+      const resUnauth = await request('/api/contact-persons', {
+        method: 'POST',
+        body: validTemplate,
+      });
+      assert(resUnauth.status === 401, 'Unauthenticated POST /api/contact-persons menghasilkan 401 UNAUTHENTICATED');
     }
   } finally {
     await cleanup();

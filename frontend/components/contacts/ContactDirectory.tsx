@@ -452,7 +452,7 @@ export function ContactDirectory({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-border-default/60">
           <div>
             <div className="flex items-center gap-2 mb-1">
-              <Badge variant="admin">ADMINISTRATOR</Badge>
+              <Badge variant="neutral">DIREKTORI KONTAK</Badge>
             </div>
             <h1 className="font-heading font-bold text-2xl sm:text-3xl text-brown tracking-tight">
               Kelola Contact Person

@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
@@ -22,6 +21,7 @@ import {
   InlineAlert,
 } from "@/components/ui";
 import { searchApi, documentApi, dashboardApi, ApiClientError } from "@/lib/api-client";
+import { getModuleBadgeConfig, formatRelevancePercentage } from "@/lib/document-utils";
 import type {
   DocumentItem,
   DocumentPagination,
@@ -53,8 +53,6 @@ function getDocumentDetailPath(doc: { document_id: number; module: DocumentModul
 export default function DashboardPage() {
   const { user, logout } = useAuth();
   const router = useRouter();
-
-  const isAdmin = user?.role?.role_id === 1 || user?.role?.role_name?.toUpperCase() === "ADMIN";
 
   // Search state
   const [searchInput, setSearchInput] = useState("");
@@ -109,9 +107,9 @@ export default function DashboardPage() {
       try {
         setIsLoadingRecentDocs(true);
         setRecentDocsError(null);
-        const docsData = await dashboardApi.getRecentDocuments({ limit: 5 });
+        const docsData = await dashboardApi.getRecentDocuments({ limit: 5, page: 1 });
         if (isMounted) {
-          setRecentDocs(docsData.items || []);
+          setRecentDocs((docsData.items || []).slice(0, 5));
         }
       } catch (err) {
         if (isMounted) {
@@ -174,7 +172,10 @@ export default function DashboardPage() {
 
         if (!isMounted) return;
 
-        setSearchResults(res.items);
+        const validItems = (res.items || []).filter(
+          (item) => formatRelevancePercentage(item.similarity_score) !== null
+        );
+        setSearchResults(validItems);
         setPagination(res.pagination);
       } catch (err) {
         if (!isMounted) return;
@@ -220,6 +221,7 @@ export default function DashboardPage() {
                   name: user.full_name,
                   email: user.email,
                   role: user.role.role_name.toUpperCase(),
+                  roleId: user.role.role_id,
                 }
               : null
           }
@@ -233,28 +235,7 @@ export default function DashboardPage() {
           <PageContainer className="flex flex-col gap-8">
             {/* Hero Welcome Banner */}
             <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#5E8728] via-[#6D9730] to-[#7BA639] text-white p-6 sm:p-10 shadow-sm flex flex-col md:flex-row items-center justify-between gap-6 min-h-[190px]">
-              {/* Right Decorative Image (Approved Fallback: /bg-header.jpg) */}
-              <div
-                className="absolute right-0 top-0 bottom-0 hidden sm:block sm:w-[32%] lg:w-[25%] pointer-events-none select-none overflow-hidden"
-                aria-hidden="true"
-                style={{
-                  maskImage:
-                    "linear-gradient(to right, transparent 0%, rgba(0,0,0,0.3) 25%, rgba(0,0,0,0.85) 60%, black 100%)",
-                  WebkitMaskImage:
-                    "linear-gradient(to right, transparent 0%, rgba(0,0,0,0.3) 25%, rgba(0,0,0,0.85) 60%, black 100%)",
-                }}
-              >
-                <Image
-                  src="/bg-header.jpg"
-                  alt="Lansekap Gambut dan Komunitas Madani"
-                  fill
-                  priority
-                  sizes="(max-width: 1024px) 32vw, 25vw"
-                  className="object-cover object-right"
-                />
-              </div>
-
-              {/* Left Content */}
+              {/* Banner Content */}
               <div className="relative z-10 max-w-2xl">
                 <div className="flex items-center gap-2 mb-3">
                   <Badge
@@ -317,31 +298,6 @@ export default function DashboardPage() {
                 </div>
               </div>
 
-              {/* Quick Search Suggestions */}
-              <div className="flex flex-wrap items-center gap-2 text-xs text-text-muted">
-                <span className="font-medium text-text-primary">Sering dicari:</span>
-                {[
-                  { label: "Laporan Tahunan", query: "Laporan Tahunan" },
-                  { label: "Panduan Lapangan", query: "Panduan Lapangan" },
-                  { label: "SOP Keuangan", query: "SOP Keuangan", module: "sop" as DocumentModule },
-                  { label: "Restorasi Gambut", query: "Restorasi Gambut" },
-                ].map((pill) => (
-                  <button
-                    key={pill.label}
-                    type="button"
-                    onClick={() => {
-                      setSearchInput(pill.query);
-                      setDebouncedSearch(pill.query.trim());
-                      setSelectedModule(pill.module || "");
-                      setCurrentPage(1);
-                    }}
-                    className="inline-flex items-center px-3 py-1 rounded-full bg-[#E4FFD2]/60 hover:bg-[#E4FFD2] text-[#366B14] font-medium border border-[#88AE41]/30 transition-colors cursor-pointer"
-                  >
-                    {pill.label}
-                  </button>
-                ))}
-              </div>
-
               {/* Error Alert */}
               {debouncedSearch && searchError && (
                 <InlineAlert
@@ -377,6 +333,7 @@ export default function DashboardPage() {
                       const uploaderInitial =
                         doc.uploader.full_name?.charAt(0).toUpperCase() || "M";
                       const detailHref = getDocumentDetailPath(doc);
+                      const moduleBadge = getModuleBadgeConfig(doc.module);
 
                       return (
                         <div
@@ -394,23 +351,6 @@ export default function DashboardPage() {
                           className="group relative bg-white rounded-2xl p-6 border border-border-default/80 shadow-xs hover:shadow-md hover:border-primary/50 transition-all duration-200 cursor-pointer flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary text-left"
                         >
                           <div>
-                            <div className="flex items-center justify-between gap-2 mb-2">
-                              <Badge variant="primary" size="sm" className="uppercase text-[10px]">
-                                {doc.module.replace("_", " ")}
-                              </Badge>
-
-                              {doc.similarity_score !== undefined && (
-                                <Badge
-                                  variant="primary"
-                                  size="sm"
-                                  className="bg-primary/10 text-primary border-primary/20 text-[10px]"
-                                  title={`Tingkat kesesuaian: ${Math.round(doc.similarity_score * 100)}% (berdasarkan ${doc.match_type === "content" ? "isi berkas" : doc.match_type === "metadata" ? "judul & deskripsi" : "isi dan informasi berkas"})`}
-                                >
-                                  {Math.round(doc.similarity_score * 100)}% relevan
-                                </Badge>
-                              )}
-                            </div>
-
                             <h3
                               title={doc.title}
                               className="font-heading font-bold text-base sm:text-lg text-text-primary leading-snug line-clamp-2 group-hover:text-brown transition-colors"
@@ -418,9 +358,34 @@ export default function DashboardPage() {
                               {doc.title}
                             </h3>
 
+                            <div className="flex items-center justify-between gap-2 mt-1.5 mb-2.5 flex-wrap">
+                              <span
+                                className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border ${moduleBadge.className}`}
+                              >
+                                {moduleBadge.label}
+                              </span>
+
+                              {(() => {
+                                const relevancePercent = formatRelevancePercentage(
+                                  doc.similarity_score
+                                );
+                                if (relevancePercent === null) return null;
+                                return (
+                                  <Badge
+                                    variant="primary"
+                                    size="sm"
+                                    className="bg-primary/10 text-primary border-primary/20 text-[10px]"
+                                    title={`Tingkat kesesuaian: ${relevancePercent}% (berdasarkan ${doc.match_type === "content" ? "isi berkas" : doc.match_type === "metadata" ? "judul & deskripsi" : "isi dan informasi berkas"})`}
+                                  >
+                                    {relevancePercent}% relevan
+                                  </Badge>
+                                );
+                              })()}
+                            </div>
+
                             <p
                               title={doc.description || undefined}
-                              className="font-sans text-sm text-text-muted line-clamp-3 mt-2.5 mb-4 leading-relaxed"
+                              className="font-sans text-sm text-text-muted line-clamp-3 mb-4 leading-relaxed"
                             >
                               {doc.description || "Tidak ada deskripsi singkat untuk dokumen ini."}
                             </p>
@@ -461,16 +426,29 @@ export default function DashboardPage() {
                               <span>{formatIndonesianDate(doc.created_at)}</span>
                             </div>
 
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="h-8 px-2.5 text-xs text-text-muted hover:text-primary"
-                              disabled={downloadingDocId === doc.document_id}
-                              onClick={(e) => handleDownload(doc, e)}
-                              aria-label={`Unduh berkas ${doc.file_name}`}
-                            >
-                              {downloadingDocId === doc.document_id ? "..." : "Unduh"}
-                            </Button>
+                            {doc.source_type === "google_drive" && doc.external_url ? (
+                              <a
+                                href={doc.external_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                className="h-8 px-2.5 text-xs text-blue-700 hover:text-blue-800 hover:bg-blue-50 rounded-lg transition-colors inline-flex items-center gap-1 font-semibold"
+                                title="Buka di Google Drive"
+                              >
+                                <span>Buka di Google Drive</span>
+                              </a>
+                            ) : (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-8 px-2.5 text-xs text-text-muted hover:text-primary"
+                                disabled={downloadingDocId === doc.document_id}
+                                onClick={(e) => handleDownload(doc, e)}
+                                aria-label={`Unduh berkas ${doc.file_name || "dokumen"}`}
+                              >
+                                {downloadingDocId === doc.document_id ? "..." : "Unduh"}
+                              </Button>
+                            )}
                           </div>
                         </div>
                       );
@@ -579,7 +557,7 @@ export default function DashboardPage() {
                         <div className="h-9 w-16 bg-gray-200 animate-pulse rounded ml-auto" />
                       ) : (
                         <span className="font-heading font-bold text-3xl sm:text-4xl text-text-primary">
-                          {stats?.program_inisiatif_count ?? 0}
+                          {stats?.program_doc_count ?? 0}
                         </span>
                       )}
                     </div>
@@ -589,7 +567,7 @@ export default function DashboardPage() {
                     <h3 className="font-heading font-bold text-base text-text-primary group-hover:text-primary transition-colors leading-tight">
                       Program
                     </h3>
-                    <p className="text-xs text-text-muted mt-0.5">Inisiatif Aktif</p>
+                    <p className="text-xs text-text-muted mt-0.5">Dokumen Program</p>
                   </div>
                 </Link>
 
@@ -688,22 +666,22 @@ export default function DashboardPage() {
             </section>
 
             {/* Bottom Row: Dokumen Terbaru (Cross-Module) & Kalender Madani */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:items-stretch">
               {/* Dokumen Terbaru — 2 Col Width */}
-              <Card className="lg:col-span-2 p-6 flex flex-col gap-5">
-                <div className="flex items-center justify-between pb-3 border-b border-border-default/60">
+              <Card className="lg:col-span-2 h-full p-6 flex flex-col gap-5">
+                <div className="flex items-center justify-between gap-4 pb-3 border-b border-border-default/60">
                   <div>
                     <h2 className="font-heading font-bold text-xl text-text-primary">
                       Dokumen Terbaru
                     </h2>
                     <p className="text-xs text-text-muted mt-0.5">
-                      Daftar 5 dokumen terbaru yang diunggah lintas modul
+                      Daftar maksimal 5 dokumen terbaru dalam 30 hari terakhir
                     </p>
                   </div>
 
                   <Link
-                    href="/program"
-                    className="text-xs font-semibold text-[#805534] hover:text-[#5E3A1C] hover:underline flex items-center gap-1 transition-colors"
+                    href="/dashboard/dokumen"
+                    className="text-xs font-semibold text-[#805534] hover:text-[#5E3A1C] hover:underline flex items-center gap-1 transition-colors shrink-0"
                   >
                     <span>Lihat Semua</span>
                     <svg
@@ -741,10 +719,10 @@ export default function DashboardPage() {
                     ))}
                   </div>
                 ) : recentDocs.length === 0 ? (
-                  <div className="py-8">
+                  <div className="flex-1 py-8 flex flex-col items-center justify-center">
                     <EmptyState
                       title="Belum Ada Dokumen Tersedia"
-                      description="Belum ada dokumen yang diunggah atau dibagikan ke dalam sistem. Mulai tambahkan dokumen pertama."
+                      description="Belum ada dokumen baru yang diunggah dalam 30 hari terakhir."
                     />
                   </div>
                 ) : (
@@ -752,23 +730,14 @@ export default function DashboardPage() {
                     {recentDocs.map((doc) => {
                       const detailHref = getDocumentDetailPath(doc);
                       const isDownloading = downloadingDocId === doc.document_id;
-
-                      let moduleBadgeLabel = "PROGRAM";
-                      let moduleBadgeClass = "bg-[#88AE41]/10 text-[#366B14] border-[#88AE41]/30";
-                      if (doc.module === "knowledge_center") {
-                        moduleBadgeLabel = "KNOWLEDGE CENTER";
-                        moduleBadgeClass = "bg-sky-50 text-sky-800 border-sky-200";
-                      } else if (doc.module === "sop") {
-                        moduleBadgeLabel = "SOP & GUIDELINES";
-                        moduleBadgeClass = "bg-amber-50 text-amber-800 border-amber-200";
-                      }
+                      const moduleBadge = getModuleBadgeConfig(doc.module);
 
                       return (
                         <div
                           key={doc.document_id}
                           className="group py-4.5 first:pt-2 last:pb-2 flex items-start justify-between gap-4 transition-colors hover:bg-gray-50/70 rounded-xl px-3"
                         >
-                          <div className="flex items-start gap-3.5 min-w-0">
+                          <div className="flex items-start gap-3.5 min-w-0 flex-1">
                             {/* Document File Icon */}
                             <div
                               className="w-10 h-10 rounded-xl bg-gray-100 text-text-muted flex items-center justify-center shrink-0 mt-0.5 group-hover:bg-[#E4FFD2]/80 group-hover:text-[#366B14] transition-colors"
@@ -789,21 +758,21 @@ export default function DashboardPage() {
                               </svg>
                             </div>
 
-                            {/* Info */}
-                            <div className="min-w-0">
-                              <div className="flex flex-wrap items-center gap-2 mb-1">
-                                <Link
-                                  href={detailHref}
-                                  className="font-heading font-semibold text-base text-text-primary group-hover:text-[#805534] transition-colors hover:underline truncate"
-                                  title={doc.title}
-                                >
-                                  {doc.title}
-                                </Link>
+                            {/* Info: 1. Title -> 2. Module Badge -> 3. Description & Metadata */}
+                            <div className="min-w-0 flex-1">
+                              <Link
+                                href={detailHref}
+                                className="block font-heading font-semibold text-base text-text-primary group-hover:text-[#805534] transition-colors hover:underline truncate"
+                                title={doc.title}
+                              >
+                                {doc.title}
+                              </Link>
 
+                              <div className="mt-1 mb-1.5 flex items-center gap-2 flex-wrap">
                                 <span
-                                  className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border ${moduleBadgeClass}`}
+                                  className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border ${moduleBadge.className}`}
                                 >
-                                  {moduleBadgeLabel}
+                                  {moduleBadge.label}
                                 </span>
                               </div>
 
@@ -829,16 +798,29 @@ export default function DashboardPage() {
 
                           {/* Right Action Button */}
                           <div className="flex items-center gap-2 shrink-0 self-center">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="h-8 px-2.5 text-xs text-text-muted hover:text-primary"
-                              disabled={isDownloading}
-                              onClick={(e) => handleDownload(doc, e)}
-                              aria-label={`Unduh ${doc.file_name}`}
-                            >
-                              {isDownloading ? "..." : "Unduh"}
-                            </Button>
+                            {doc.source_type === "google_drive" && doc.external_url ? (
+                              <a
+                                href={doc.external_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                className="h-8 px-2.5 text-xs text-blue-700 hover:text-blue-800 hover:bg-blue-50 rounded-lg transition-colors inline-flex items-center gap-1 font-semibold"
+                                title="Buka di Google Drive"
+                              >
+                                <span>Buka di Google Drive</span>
+                              </a>
+                            ) : (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-8 px-2.5 text-xs text-text-muted hover:text-primary"
+                                disabled={isDownloading}
+                                onClick={(e) => handleDownload(doc, e)}
+                                aria-label={`Unduh ${doc.file_name || "dokumen"}`}
+                              >
+                                {isDownloading ? "..." : "Unduh"}
+                              </Button>
+                            )}
 
                             <Link
                               href={detailHref}
@@ -855,7 +837,7 @@ export default function DashboardPage() {
               </Card>
 
               {/* Kalender Madani — 1 Col Width (Empty state maintained as instructed) */}
-              <Card className="lg:col-span-1 p-6 flex flex-col gap-5">
+              <Card className="lg:col-span-1 h-full p-6 flex flex-col gap-5">
                 <div className="pb-3 border-b border-border-default/60">
                   <h2 className="font-heading font-bold text-xl text-text-primary">
                     Kalender Madani
@@ -865,7 +847,7 @@ export default function DashboardPage() {
                   </p>
                 </div>
 
-                <div className="py-10 flex flex-col items-center justify-center text-center">
+                <div className="flex-1 py-6 lg:py-10 flex flex-col items-center justify-center text-center">
                   <EmptyState
                     title="Belum Ada Aktivitas"
                     description="Belum ada jadwal maupun kegiatan yang tercatat pada kalender ini"

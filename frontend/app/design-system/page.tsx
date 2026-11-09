@@ -18,9 +18,11 @@ import {
   BrandLogo,
 } from "@/components/ui";
 import { TopNavbar, PageContainer, Footer } from "@/components/layout";
+import { DocumentDetailModal } from "@/components/documents";
 
 export default function DesignSystemShowcasePage() {
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
+  const [isDocModalOpen, setIsDocModalOpen] = useState(false);
   const [isProcessLoading, setIsProcessLoading] = useState(false);
   const [textInputVal, setTextInputVal] = useState("user@example.com");
   const [passwordVal, setPasswordVal] = useState("ContohSandi123!");
@@ -60,6 +62,13 @@ export default function DesignSystemShowcasePage() {
             </div>
 
             <div className="flex items-center gap-3 shrink-0">
+              <Button
+                variant="outline"
+                id="btn-test-doc-modal"
+                onClick={() => setIsDocModalOpen(true)}
+              >
+                Tes Modal Dokumen
+              </Button>
               <Button
                 variant="outline"
                 onClick={() => setIsLogoutModalOpen(true)}
@@ -381,6 +390,12 @@ export default function DesignSystemShowcasePage() {
           </div>
         </div>
       </ConfirmDialog>
+
+      <DocumentDetailModal
+        isOpen={isDocModalOpen}
+        onClose={() => setIsDocModalOpen(false)}
+        documentId={355}
+      />
 
       {/* 4. Footer */}
       <Footer />

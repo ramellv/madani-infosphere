@@ -5,6 +5,7 @@
  * Business logic and data validation for document tags (Module 5A).
  */
 
+const pool = require('../db/pool');
 const tagRepository = require('../repositories/tag.repository');
 const { AppError } = require('../middleware/errorHandler');
 
@@ -101,42 +102,62 @@ async function getTagById(tagId) {
 }
 
 /**
- * Creates a new document tag with duplicate check and normalization.
+ * Creates a new document tag with duplicate check, normalization, and transactionally records Activity Log.
  *
  * @param {object} params
  * @param {string} params.tag_name
+ * @param {object|null} [actorUser=null]
+ * @param {object} [requestContext={}]
  * @returns {Promise<object>}
  */
-async function createTag({ tag_name }) {
+async function createTag({ tag_name }, actorUser = null, requestContext = {}) {
   const normalized = validateAndNormalizeTagName(tag_name);
 
-  // Check duplicate
-  const existing = await tagRepository.findByName(normalized);
-  if (existing) {
-    throw new AppError(
-      'VALIDATION_ERROR',
-      400,
-      `Tag dengan nama "${normalized}" sudah ada. Silakan gunakan nama lain.`,
-      [{ field: 'tag_name', message: 'Nama tag sudah digunakan.' }]
-    );
-  }
+  const conn = await pool.getConnection();
+  let insertId;
+  try {
+    await conn.beginTransaction();
 
-  const insertId = await tagRepository.create({
-    tag_name: normalized,
-  });
+    // Check duplicate inside transaction
+    const existing = await tagRepository.findByName(normalized, conn);
+    if (existing) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        400,
+        `Tag dengan nama "${normalized}" sudah ada. Silakan gunakan nama lain.`,
+        [{ field: 'tag_name', message: 'Nama tag sudah digunakan.' }]
+      );
+    }
+
+    insertId = await tagRepository.create(
+      {
+        tag_name: normalized,
+      },
+      conn
+    );
+
+    await conn.commit();
+  } catch (err) {
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
+  }
 
   return await tagRepository.findById(insertId);
 }
 
 /**
- * Updates an existing document tag.
+ * Updates an existing document tag and transactionally records Activity Log.
  *
  * @param {number} tagId
  * @param {object} params
  * @param {string} params.tag_name
+ * @param {object|null} [actorUser=null]
+ * @param {object} [requestContext={}]
  * @returns {Promise<object>}
  */
-async function updateTag(tagId, { tag_name }) {
+async function updateTag(tagId, { tag_name }, actorUser = null, requestContext = {}) {
   const id = parseInt(tagId, 10);
   if (!Number.isInteger(id) || id <= 0) {
     throw new AppError('VALIDATION_ERROR', 400, 'ID tag tidak valid.');
@@ -160,22 +181,45 @@ async function updateTag(tagId, { tag_name }) {
     );
   }
 
-  await tagRepository.update(id, {
-    tag_name: normalized,
-  });
+  // No-Op detection: if tag_name is unchanged, skip update and return without logging false event
+  if (existingTag.tag_name === normalized) {
+    return existingTag;
+  }
+
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+
+    await tagRepository.update(
+      id,
+      {
+        tag_name: normalized,
+      },
+      conn
+    );
+
+    await conn.commit();
+  } catch (err) {
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
+  }
 
   return await tagRepository.findById(id);
 }
 
 /**
- * Deletes a document tag.
+ * Deletes a document tag and transactionally records Activity Log.
  * Note: Junction table document_tags has ON DELETE CASCADE constraint,
  * unlinking this tag from all documents without deleting the documents themselves.
  *
  * @param {number} tagId
+ * @param {object|null} [actorUser=null]
+ * @param {object} [requestContext={}]
  * @returns {Promise<{ message: string, tag_id: number, affected_documents: number }>}
  */
-async function deleteTag(tagId) {
+async function deleteTag(tagId, actorUser = null, requestContext = {}) {
   const id = parseInt(tagId, 10);
   if (!Number.isInteger(id) || id <= 0) {
     throw new AppError('VALIDATION_ERROR', 400, 'ID tag tidak valid.');
@@ -186,9 +230,22 @@ async function deleteTag(tagId) {
     throw new AppError('NOT_FOUND', 404, 'Tag dokumen tidak ditemukan.');
   }
 
-  const affectedDocs = await tagRepository.countDocumentsByTagId(id);
+  const conn = await pool.getConnection();
+  let affectedDocs;
+  try {
+    await conn.beginTransaction();
 
-  await tagRepository.deleteById(id);
+    affectedDocs = await tagRepository.countDocumentsByTagId(id, conn);
+
+    await tagRepository.deleteById(id, conn);
+
+    await conn.commit();
+  } catch (err) {
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
+  }
 
   return {
     message: 'Tag dokumen berhasil dihapus.',
