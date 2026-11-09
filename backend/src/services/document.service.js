@@ -8,10 +8,11 @@
  * - Allowed formats: PDF, DOCX, CSV, XLSX, PPTX
  * - Size limit: env.upload.maxMb (default 25 MB)
  * - Initial index_status: 'pending' (PDF/DOCX/CSV) or 'no_text' (XLSX/PPTX)
- * - Staff can only upload to their division's section
- * - Staff can only edit their own documents in their division's section
- * - Admin can upload/edit across all Program sections
- * - Admin is the only role that can delete documents
+ * - Staff can only upload to their division's allowed section(s)
+ * - Read-only Staff divisions (e.g. Direksi, division_id = 10) cannot upload or request description suggestions
+ * - Staff can only edit or reindex their own documents in their division's allowed section(s)
+ * - Admin and Super Admin can upload/edit/reindex/delete across all modules and sections
+ * - Unknown roles are always rejected fail-closed
  * - Safe file download and non-atomic cleanup on failure
  */
 
@@ -25,11 +26,124 @@ const tagRepository = require('../repositories/tag.repository');
 const userRepository = require('../repositories/user.repository');
 const pool = require('../db/pool');
 const searchService = require('./search.service');
+const activityLogService = require('./activity-log.service');
 const { AppError } = require('../middleware/errorHandler');
-const { ROLE_ID } = require('../constants/roles');
-const { ALLOWED_MODULES, DIVISION_SECTION_PERMISSIONS } = require('../constants/permissions');
+const {
+  ROLE_ID,
+  isKnownRoleId,
+  isAdminEquivalentRole,
+} = require('../constants/roles');
+const {
+  ALLOWED_MODULES,
+  getAllowedSectionsForStaff,
+} = require('../constants/permissions');
 
 const MAX_PAGINATION_LIMIT = 50;
+
+/**
+ * Validates that `user` carries an authenticated integer role_id within the explicit
+ * 3-role allowlist (Staff, Admin, Super Admin). Fails closed on missing or unknown roles.
+ *
+ * @param {object} user
+ */
+function assertValidAuthenticatedRole(user) {
+  if (!user) {
+    throw new AppError('UNAUTHENTICATED', 401, 'Autentikasi diperlukan.');
+  }
+
+  const roleId = Number.isInteger(user.role_id)
+    ? user.role_id
+    : (user.role && Number.isInteger(user.role.role_id) ? user.role.role_id : null);
+
+  if (!Number.isInteger(roleId)) {
+    throw new AppError('UNAUTHENTICATED', 401, 'Autentikasi diperlukan.');
+  }
+
+  if (!isKnownRoleId(roleId)) {
+    throw new AppError('FORBIDDEN', 403, 'Anda tidak memiliki akses ke fitur ini.');
+  }
+
+  if (user.role_id === undefined) {
+    user.role_id = roleId;
+  }
+  if (user.division_id === undefined && user.division && Number.isInteger(user.division.division_id)) {
+    user.division_id = user.division.division_id;
+  }
+}
+
+/**
+ * Resolves live division_id and allowed upload/edit section IDs for a Staff user.
+ *
+ * @param {object} user
+ * @returns {Promise<{ divisionId: number|null, allowedSections: Array<number> }>}
+ */
+async function resolveStaffAllowedSections(user) {
+  if (!user || !Number.isInteger(user.user_id) || user.user_id <= 0) {
+    return { divisionId: null, allowedSections: [] };
+  }
+
+  const userRecord = await userRepository.findById(user.user_id);
+  const rawDivisionId = userRecord ? Number(userRecord.division_id) : NaN;
+  if (!userRecord || !Number.isInteger(rawDivisionId) || rawDivisionId <= 0) {
+    return { divisionId: null, allowedSections: [] };
+  }
+
+  const fallbackSectionId =
+    userRecord.section_id !== null && userRecord.section_id !== undefined
+      ? Number(userRecord.section_id)
+      : null;
+
+  const allowedSections = getAllowedSectionsForStaff({
+    divisionId: rawDivisionId,
+    fallbackSectionId,
+  });
+
+  return {
+    divisionId: rawDivisionId,
+    allowedSections,
+  };
+}
+
+/**
+ * Verifies that the authenticated user is allowed to upload documents (and use upload helpers
+ * such as extractive description suggestion) BEFORE any file is buffered, processed, or written.
+ * - Admin & Super Admin: allowed across all modules.
+ * - Staff: allowed ONLY if their division has at least one upload section (rejects Direksi division_id = 10).
+ * - Unknown roles: rejected 403 FORBIDDEN.
+ *
+ * @param {object} user
+ * @returns {Promise<{ isStaff: boolean, divisionId: number|null, allowedSections: Array<number>|null }>}
+ */
+async function assertDocumentUploadCapability(user) {
+  assertValidAuthenticatedRole(user);
+
+  if (isAdminEquivalentRole(user.role_id)) {
+    return {
+      isStaff: false,
+      divisionId: Number.isInteger(user.division_id) ? user.division_id : null,
+      allowedSections: null,
+    };
+  }
+
+  if (user.role_id === ROLE_ID.STAFF) {
+    const { divisionId, allowedSections } = await resolveStaffAllowedSections(user);
+    if (!divisionId || allowedSections.length === 0) {
+      throw new AppError(
+        'FORBIDDEN',
+        403,
+        'Divisi Anda tidak memiliki kewenangan mengunggah dokumen.'
+      );
+    }
+
+    return {
+      isStaff: true,
+      divisionId,
+      allowedSections,
+    };
+  }
+
+  throw new AppError('FORBIDDEN', 403, 'Anda tidak memiliki akses ke fitur ini.');
+}
 
 /**
  * Helper to safely delete file if it exists, without throwing.
@@ -45,6 +159,63 @@ async function safeUnlink(filePath) {
       console.error('[CLEANUP_FAILED][ORPHAN_FILE]', filePath, err.message);
     }
   }
+}
+
+/**
+ * Defensive filter for hybrid search service results:
+ * Excludes items with non-finite, zero, or negative similarity_score while preserving
+ * positive scores (even very small ones) without destructive rounding.
+ *
+ * @param {object} searchResult
+ * @param {number} page
+ * @param {number} limit
+ * @returns {object}
+ */
+function sanitizeSearchServiceResult(searchResult, page, limit) {
+  const rawItems = Array.isArray(searchResult.items) ? searchResult.items : [];
+  const validItems = [];
+
+  for (const item of rawItems) {
+    if (!item || typeof item !== 'object') continue;
+    const numScore = Number(item.similarity_score);
+    if (!Number.isFinite(numScore) || numScore <= 0) {
+      continue;
+    }
+    validItems.push({
+      ...item,
+      similarity_score: numScore,
+    });
+  }
+
+  const removedCount = rawItems.length - validItems.length;
+  if (removedCount === 0) {
+    return {
+      ...searchResult,
+      items: validItems,
+    };
+  }
+
+  const rawPagination = searchResult.pagination || {};
+  const rawTotal = Number(rawPagination.total_items ?? rawPagination.total ?? rawItems.length);
+  const adjustedTotal = Math.max(
+    validItems.length,
+    Number.isFinite(rawTotal) ? Math.max(0, rawTotal - removedCount) : validItems.length
+  );
+  const safeLimit = Number(rawPagination.limit) || limit || 10;
+  const adjustedTotalPages = adjustedTotal > 0 ? Math.ceil(adjustedTotal / safeLimit) : 1;
+
+  return {
+    ...searchResult,
+    items: validItems,
+    pagination: {
+      ...rawPagination,
+      page: Number(rawPagination.page) || page || 1,
+      limit: safeLimit,
+      total: adjustedTotal,
+      total_items: adjustedTotal,
+      total_pages: adjustedTotalPages,
+    },
+  };
 }
 
 /**
@@ -87,7 +258,7 @@ async function getDocuments(params) {
       limit,
     });
     if (searchResult && Array.isArray(searchResult.items)) {
-      return searchResult;
+      return sanitizeSearchServiceResult(searchResult, page, limit);
     }
   }
 
@@ -115,27 +286,144 @@ async function getDocuments(params) {
 }
 
 /**
+ * Validates Google Drive URL (Docs, Sheets, Slides).
+ * Must be HTTPS and from exact domain docs.google.com or drive.google.com.
+ *
+ * @param {string} rawUrl
+ * @returns {string} Trimmed valid URL
+ */
+function validateGoogleDriveUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') {
+    throw new AppError('VALIDATION_ERROR', 400, 'Tautan Google Drive wajib diisi.', [
+      { field: 'external_url', message: 'Tautan Google Drive wajib diisi.' },
+    ]);
+  }
+
+  const trimmed = rawUrl.trim();
+  if (trimmed.length > 1000) {
+    throw new AppError('VALIDATION_ERROR', 400, 'Tautan Google Drive maksimal 1000 karakter.', [
+      { field: 'external_url', message: 'Tautan Google Drive maksimal 1000 karakter.' },
+    ]);
+  }
+
+  let parsed;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new AppError('VALIDATION_ERROR', 400, 'Format URL Google Drive tidak valid.', [
+      { field: 'external_url', message: 'Format URL Google Drive tidak valid.' },
+    ]);
+  }
+
+  if (parsed.protocol !== 'https:') {
+    throw new AppError('VALIDATION_ERROR', 400, 'Tautan Google Drive harus menggunakan protokol aman HTTPS.', [
+      { field: 'external_url', message: 'Protokol tautan harus HTTPS (https://).' },
+    ]);
+  }
+
+  const hostname = parsed.hostname.toLowerCase();
+  const pathname = parsed.pathname;
+
+  // Strict hostname checking to prevent domain spoofing (e.g. docs.google.com.attacker.com)
+  if (hostname !== 'docs.google.com' && hostname !== 'drive.google.com') {
+    throw new AppError('VALIDATION_ERROR', 400, 'Domain tautan harus docs.google.com atau drive.google.com.', [
+      { field: 'external_url', message: 'Tautan harus berasal dari domain resmi docs.google.com atau drive.google.com.' },
+    ]);
+  }
+
+  // Path validation for docs, spreadsheets, presentation, or drive file
+  const isGoogleDocs = hostname === 'docs.google.com' && /^\/document\/d\/[a-zA-Z0-9_-]+/i.test(pathname);
+  const isGoogleSheets = hostname === 'docs.google.com' && /^\/spreadsheets\/d\/[a-zA-Z0-9_-]+/i.test(pathname);
+  const isGoogleSlides = hostname === 'docs.google.com' && /^\/presentation\/d\/[a-zA-Z0-9_-]+/i.test(pathname);
+  const isDriveFile = hostname === 'drive.google.com' && (
+    /^\/file\/d\/[a-zA-Z0-9_-]+/i.test(pathname) ||
+    (pathname === '/open' && parsed.searchParams.has('id'))
+  );
+
+  if (!isGoogleDocs && !isGoogleSheets && !isGoogleSlides && !isDriveFile) {
+    throw new AppError(
+      'VALIDATION_ERROR',
+      400,
+      'Tautan Google Drive harus merujuk ke berkas Google Docs, Google Sheets, atau Google Slides yang valid.',
+      [
+        {
+          field: 'external_url',
+          message: 'Tautan harus berupa dokumen Google Docs (/document/d/...), Sheets (/spreadsheets/d/...), Slides (/presentation/d/...), atau Drive File (/file/d/...).',
+        },
+      ]
+    );
+  }
+
+  // URL Normalization & Sanitization:
+  // - Retain standard HTTPS and valid domain (docs.google.com or drive.google.com)
+  // - Retain document path and ID
+  // - Retain only essential parameters (e.g. ?id=... on /open, ?gid=... for Sheets)
+  // - Strip unnecessary authentication tokens, tracking codes, or session parameters (usp, authuser, token, etc.)
+  const cleanUrl = new URL(`https://${hostname}${pathname}`);
+
+  if (pathname === '/open' && parsed.searchParams.has('id')) {
+    const docId = parsed.searchParams.get('id');
+    if (docId) {
+      cleanUrl.searchParams.set('id', docId.trim());
+    }
+  } else if (isGoogleSheets && parsed.searchParams.has('gid')) {
+    const gid = parsed.searchParams.get('gid');
+    if (gid) {
+      cleanUrl.searchParams.set('gid', gid.trim());
+    }
+  }
+
+  // Preserve anchor hash if present and safe (e.g. #heading=... or #gid=...)
+  if (parsed.hash && /^[#a-zA-Z0-9_.=-]+$/.test(parsed.hash)) {
+    cleanUrl.hash = parsed.hash;
+  }
+
+  return cleanUrl.toString();
+}
+
+/**
  * Uploads a new document with metadata and tags.
  *
  * @param {object} params
  * @param {object} params.user Current user from req.user { user_id, role_id }
  * @param {object} params.file Multer file object
  * @param {object} params.body Request body
+ * @param {object} [params.requestContext] Request network context { ip, userAgent }
  * @returns {Promise<object>}
  */
-async function uploadDocument({ user, file, body }) {
-  if (!file) {
-    throw new AppError('VALIDATION_ERROR', 400, 'Berkas dokumen wajib diunggah.', [
-      { field: 'file', message: 'Berkas dokumen wajib diunggah.' },
-    ]);
-  }
-
+async function uploadDocument({ user, file, body, requestContext = {} }) {
   const cleanupFile = async () => {
-    await safeUnlink(file.path);
+    if (file && file.path) {
+      await safeUnlink(file.path);
+    }
   };
 
   try {
-    // 0. Determine and validate module
+    // 0a. Explicit role allowlist & Staff division upload capability check (fail-closed)
+    const uploadCapability = await assertDocumentUploadCapability(user);
+
+    // 0b. Validate source_type ('file' or 'google_drive')
+    const rawSourceType = body.source_type ? String(body.source_type).trim().toLowerCase() : 'file';
+    if (!['file', 'google_drive'].includes(rawSourceType)) {
+      throw new AppError('VALIDATION_ERROR', 400, 'Tipe sumber dokumen tidak valid.', [
+        { field: 'source_type', message: "Tipe sumber dokumen harus 'file' atau 'google_drive'." },
+      ]);
+    }
+    const sourceType = rawSourceType;
+
+    let externalUrl = null;
+    if (sourceType === 'file') {
+      if (!file) {
+        throw new AppError('VALIDATION_ERROR', 400, 'Berkas dokumen wajib diunggah.', [
+          { field: 'file', message: 'Berkas dokumen wajib diunggah.' },
+        ]);
+      }
+    } else {
+      // sourceType === 'google_drive'
+      externalUrl = validateGoogleDriveUrl(body.external_url);
+    }
+
+    // 0c. Determine and validate module
     const targetModule = body.module ? String(body.module).trim() : 'program';
     if (!ALLOWED_MODULES.includes(targetModule)) {
       throw new AppError('VALIDATION_ERROR', 400, 'Modul dokumen tidak valid.', [
@@ -256,46 +544,49 @@ async function uploadDocument({ user, file, body }) {
       }
     }
 
-    // 5. Staff division authorization enforcement (AC-2.10, AC-4.03)
+    // 5. Explicit role allowlist & Staff division-section authorization enforcement (AC-2.10, AC-4.03)
     if (user.role_id === ROLE_ID.STAFF) {
-      const userRecord = await userRepository.findById(user.user_id);
-      if (!userRecord || !userRecord.division_id) {
-        throw new AppError(
-          'FORBIDDEN',
-          403,
-          'Divisi Anda tidak memiliki kewenangan mengunggah dokumen.'
-        );
-      }
-
-      const divisionId = userRecord.division_id;
-      const allowedSections =
-        DIVISION_SECTION_PERMISSIONS[divisionId] ||
-        (userRecord.section_id ? [userRecord.section_id] : []);
-
-      if (!allowedSections.includes(Number(sectionId))) {
+      if (
+        !uploadCapability.allowedSections ||
+        !uploadCapability.allowedSections.includes(Number(sectionId))
+      ) {
         throw new AppError(
           'FORBIDDEN',
           403,
           'Anda tidak memiliki kewenangan mengunggah dokumen pada seksi ini.'
         );
       }
+    } else if (!isAdminEquivalentRole(user.role_id)) {
+      throw new AppError('FORBIDDEN', 403, 'Anda tidak memiliki akses ke fitur ini.');
     }
 
-    // 6. Determine initial index_status (AC-2.7, AC-2.8)
-    const ext = path.extname(file.originalname).toLowerCase();
+    // 6. Determine initial index_status & file attributes
     let initialIndexStatus = 'pending';
-    if (['.xlsx', '.pptx'].includes(ext)) {
+    let relativeFilePath = null;
+    let sanitizedOriginalName = null;
+    let fileMimeType = null;
+    let fileSize = null;
+
+    if (sourceType === 'file') {
+      const ext = path.extname(file.originalname).toLowerCase();
+      if (['.xlsx', '.pptx'].includes(ext)) {
+        initialIndexStatus = 'no_text';
+      }
+
+      sanitizedOriginalName = path
+        .basename(file.originalname)
+        .replace(/[\/\\]/g, '')
+        .substring(0, 255);
+
+      const yearFolder = new Date().getUTCFullYear().toString();
+      relativeFilePath = `documents/${yearFolder}/${file.filename}`;
+      fileMimeType = file.mimetype;
+      fileSize = file.size;
+    } else {
+      // sourceType === 'google_drive'
       initialIndexStatus = 'no_text';
+      // For google_drive: file_path, file_name, file_type, file_size remain null
     }
-
-    // 7. Sanitize file name and build relative storage path
-    const sanitizedOriginalName = path
-      .basename(file.originalname)
-      .replace(/[\/\\]/g, '')
-      .substring(0, 255);
-
-    const yearFolder = new Date().getUTCFullYear().toString();
-    const relativeFilePath = `documents/${yearFolder}/${file.filename}`;
 
     // 8. Execute Database Transaction
     const conn = await pool.getConnection();
@@ -311,10 +602,12 @@ async function uploadDocument({ user, file, body }) {
           categoryId,
           title,
           description,
+          sourceType,
+          externalUrl,
           filePath: relativeFilePath,
           fileName: sanitizedOriginalName,
-          fileType: file.mimetype,
-          fileSize: file.size,
+          fileType: fileMimeType,
+          fileSize,
           indexStatus: initialIndexStatus,
           module: targetModule,
           year,
@@ -326,6 +619,31 @@ async function uploadDocument({ user, file, body }) {
       if (tagIds.length > 0) {
         await documentRepository.setTags(documentId, tagIds, conn);
       }
+
+      await activityLogService.logActivity(
+        {
+          action: 'DOCUMENT_UPLOADED',
+          entityType: 'document',
+          entityId: documentId,
+          description: `Mengunggah dokumen '${title}'`,
+          actor: user,
+          metadata: {
+            title,
+            module: targetModule,
+            source_type: sourceType,
+            external_url: externalUrl || undefined,
+            section_id: sectionId,
+            section_name: sectionRecord.section_name,
+            category_id: categoryId,
+            category_name: categoryRecord.category_name,
+            file_name: sanitizedOriginalName || undefined,
+            file_size: fileSize !== null && fileSize !== undefined ? fileSize : undefined,
+            tags: tagIds.length > 0 ? tagIds : undefined,
+          },
+          requestContext,
+        },
+        conn
+      );
 
       await conn.commit();
     } catch (dbErr) {
@@ -347,8 +665,10 @@ async function uploadDocument({ user, file, body }) {
     return {
       document_id: documentId,
       title,
+      source_type: sourceType,
+      external_url: externalUrl || null,
       file_name: sanitizedOriginalName,
-      file_size: file.size,
+      file_size: fileSize,
       index_status: initialIndexStatus,
       created_at: new Date().toISOString(),
     };
@@ -367,7 +687,7 @@ async function uploadDocument({ user, file, body }) {
  */
 async function getDocumentById(documentId) {
   const doc = await documentRepository.findById(documentId);
-  if (!doc || !ALLOWED_MODULES.includes(doc.module)) {
+  if (!doc || !ALLOWED_MODULES.includes(doc.module) || doc.deleted_at !== null) {
     throw new AppError('NOT_FOUND', 404, 'Dokumen tidak ditemukan.');
   }
 
@@ -384,15 +704,32 @@ async function getDocumentById(documentId) {
  */
 async function getDocumentForDownload(documentId) {
   const doc = await documentRepository.findById(documentId);
-  if (!doc || !ALLOWED_MODULES.includes(doc.module)) {
+  if (!doc || !ALLOWED_MODULES.includes(doc.module) || doc.deleted_at !== null) {
     throw new AppError('NOT_FOUND', 404, 'Dokumen tidak ditemukan.');
+  }
+
+  // Handle Google Drive document (external source)
+  if (doc.source_type === 'google_drive') {
+    return {
+      isExternal: true,
+      externalUrl: doc.external_url,
+      sourceType: 'google_drive',
+      title: doc.title,
+      module: doc.module,
+    };
   }
 
   const uploadRoot = path.resolve(env.upload.dir);
   const absolutePath = path.resolve(uploadRoot, doc.file_path);
+  const relativePath = path.relative(uploadRoot, absolutePath);
 
   // Security check: ensure path does not traverse outside uploadRoot
-  if (!absolutePath.startsWith(uploadRoot)) {
+  if (
+    !relativePath ||
+    relativePath === '..' ||
+    relativePath.startsWith(`..${path.sep}`) ||
+    path.isAbsolute(relativePath)
+  ) {
     throw new AppError('FORBIDDEN', 403, 'Akses berkas tidak valid.');
   }
 
@@ -408,6 +745,125 @@ async function getDocumentForDownload(documentId) {
     fileName: doc.file_name,
     fileType: doc.file_type,
     fileSize: doc.file_size,
+    title: doc.title,
+    module: doc.module,
+  };
+}
+
+/**
+ * Converts a validated Google Drive / Docs / Sheets / Slides URL to an embeddable preview URL.
+ *
+ * @param {string} rawUrl Validated HTTPS Google Drive / Docs URL
+ * @returns {string} Embeddable preview URL
+ */
+function toGoogleDrivePreviewUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') {
+    return rawUrl;
+  }
+  try {
+    const parsed = new URL(rawUrl);
+    const hostname = parsed.hostname.toLowerCase();
+    const pathname = parsed.pathname;
+
+    // 1. Google Drive /open?id=<fileId>
+    if (hostname === 'drive.google.com' && pathname === '/open' && parsed.searchParams.has('id')) {
+      const fileId = parsed.searchParams.get('id');
+      return `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/preview`;
+    }
+
+    // 2. Google Drive /file/d/<fileId>
+    const driveFileMatch = pathname.match(/^\/file\/d\/([a-zA-Z0-9_-]+)/i);
+    if (hostname === 'drive.google.com' && driveFileMatch) {
+      return `https://drive.google.com/file/d/${driveFileMatch[1]}/preview`;
+    }
+
+    // 3. Google Docs /document/d/<docId>
+    const docMatch = pathname.match(/^\/document\/d\/([a-zA-Z0-9_-]+)/i);
+    if (hostname === 'docs.google.com' && docMatch) {
+      return `https://docs.google.com/document/d/${docMatch[1]}/preview`;
+    }
+
+    // 4. Google Sheets /spreadsheets/d/<sheetId>
+    const sheetMatch = pathname.match(/^\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/i);
+    if (hostname === 'docs.google.com' && sheetMatch) {
+      const preview = new URL(`https://docs.google.com/spreadsheets/d/${sheetMatch[1]}/preview`);
+      if (parsed.searchParams.has('gid')) {
+        preview.searchParams.set('gid', parsed.searchParams.get('gid'));
+      }
+      return preview.toString();
+    }
+
+    // 5. Google Slides /presentation/d/<slideId>
+    const slidesMatch = pathname.match(/^\/presentation\/d\/([a-zA-Z0-9_-]+)/i);
+    if (hostname === 'docs.google.com' && slidesMatch) {
+      return `https://docs.google.com/presentation/d/${slidesMatch[1]}/preview`;
+    }
+
+    return rawUrl;
+  } catch {
+    return rawUrl;
+  }
+}
+
+/**
+ * Prepares document file or external source preview for an authenticated user.
+ *
+ * @param {number} documentId
+ * @returns {Promise<object>}
+ */
+async function getDocumentForPreview(documentId) {
+  if (!documentId || !Number.isInteger(documentId) || documentId <= 0) {
+    throw new AppError('NOT_FOUND', 404, 'Dokumen tidak ditemukan.');
+  }
+
+  const doc = await documentRepository.findById(documentId);
+  if (!doc || !ALLOWED_MODULES.includes(doc.module) || doc.deleted_at !== null) {
+    throw new AppError('NOT_FOUND', 404, 'Dokumen tidak ditemukan.');
+  }
+
+  // Handle Google Drive document (external source)
+  if (doc.source_type === 'google_drive') {
+    const previewUrl = toGoogleDrivePreviewUrl(doc.external_url);
+    return {
+      isExternal: true,
+      sourceType: 'google_drive',
+      externalUrl: doc.external_url,
+      previewUrl,
+      title: doc.title,
+      module: doc.module,
+    };
+  }
+
+  const uploadRoot = path.resolve(env.upload.dir);
+  const absolutePath = path.resolve(uploadRoot, doc.file_path);
+  const relativePath = path.relative(uploadRoot, absolutePath);
+
+  // Security check: ensure path does not traverse outside uploadRoot
+  if (
+    !relativePath ||
+    relativePath === '..' ||
+    relativePath.startsWith(`..${path.sep}`) ||
+    path.isAbsolute(relativePath)
+  ) {
+    throw new AppError('FORBIDDEN', 403, 'Akses berkas tidak valid.');
+  }
+
+  // Check physical file existence (AC-2.11)
+  try {
+    await fs.promises.access(absolutePath, fs.constants.R_OK);
+  } catch {
+    throw new AppError('NOT_FOUND', 404, 'Berkas fisik tidak ditemukan di server.');
+  }
+
+  return {
+    isExternal: false,
+    sourceType: 'file',
+    absolutePath,
+    fileName: doc.file_name,
+    fileType: doc.file_type,
+    fileSize: doc.file_size,
+    title: doc.title,
+    module: doc.module,
   };
 }
 
@@ -418,11 +874,15 @@ async function getDocumentForDownload(documentId) {
  * @param {number} params.documentId
  * @param {object} params.user Current user { user_id, role_id }
  * @param {object} params.body Update fields
+ * @param {object} [params.requestContext] Request network context { ip, userAgent }
  * @returns {Promise<object>}
  */
-async function updateDocument({ documentId, user, body }) {
+async function updateDocument({ documentId, user, body, requestContext = {} }) {
+  // Explicit 3-role allowlist check before any DB lookup (fail-closed)
+  assertValidAuthenticatedRole(user);
+
   const doc = await documentRepository.findById(documentId);
-  if (!doc || !ALLOWED_MODULES.includes(doc.module)) {
+  if (!doc || !ALLOWED_MODULES.includes(doc.module) || doc.deleted_at !== null) {
     throw new AppError('NOT_FOUND', 404, 'Dokumen tidak ditemukan.');
   }
 
@@ -432,12 +892,7 @@ async function updateDocument({ documentId, user, body }) {
       throw new AppError('FORBIDDEN', 403, 'Anda hanya dapat mengedit dokumen milik Anda sendiri.');
     }
 
-    const userRecord = await userRepository.findById(user.user_id);
-    const divisionId = userRecord?.division_id;
-    const allowedSections =
-      (divisionId ? DIVISION_SECTION_PERMISSIONS[divisionId] : null) ||
-      (userRecord?.section_id ? [userRecord.section_id] : []);
-
+    const { allowedSections } = await resolveStaffAllowedSections(user);
     if (!allowedSections.includes(Number(doc.section.section_id))) {
       throw new AppError(
         'FORBIDDEN',
@@ -445,6 +900,8 @@ async function updateDocument({ documentId, user, body }) {
         'Anda tidak memiliki kewenangan mengedit dokumen di luar seksi divisi Anda.'
       );
     }
+  } else if (!isAdminEquivalentRole(user.role_id)) {
+    throw new AppError('FORBIDDEN', 403, 'Anda tidak memiliki akses ke fitur ini.');
   }
 
   const updateData = {};
@@ -514,6 +971,15 @@ async function updateDocument({ documentId, user, body }) {
     updateData.referencesLink = referencesLink;
   }
 
+  if (body.external_url !== undefined) {
+    if (doc.source_type === 'google_drive') {
+      const externalUrl = validateGoogleDriveUrl(body.external_url);
+      if (externalUrl !== doc.external_url) {
+        updateData.externalUrl = externalUrl;
+      }
+    }
+  }
+
   // Parse and validate tag_ids if provided
   let newTagIds;
   if (body.tag_ids !== undefined) {
@@ -579,20 +1045,31 @@ async function updateDocument({ documentId, user, body }) {
 }
 
 /**
- * Deletes a document and its physical file. (Admin only)
+ * Soft deletes a document. (Admin & Super Admin only)
+ * Moves the document to Trash by setting deleted_at = UTC_TIMESTAMP() and deleted_by = user.user_id.
+ * Preserves the original physical file, tags, and search index records.
  *
  * @param {object} params
  * @param {number} params.documentId
  * @param {object} params.user Current user
+ * @param {object} [params.requestContext] Request network context { ip, userAgent }
  * @returns {Promise<object>}
  */
-async function deleteDocument({ documentId, user }) {
-  if (user.role_id !== ROLE_ID.ADMIN) {
-    throw new AppError('FORBIDDEN', 403, 'Hanya Admin yang berwenang menghapus dokumen.');
+async function deleteDocument({ documentId, user, requestContext = {} }) {
+  if (!user || !Number.isInteger(user.role_id)) {
+    throw new AppError('UNAUTHENTICATED', 401, 'Autentikasi diperlukan.');
   }
 
-  const doc = await documentRepository.findById(documentId);
-  if (!doc || !ALLOWED_MODULES.includes(doc.module)) {
+  if (!isAdminEquivalentRole(user.role_id)) {
+    throw new AppError(
+      'FORBIDDEN',
+      403,
+      'Hanya Admin atau Super Admin yang berwenang menghapus dokumen.'
+    );
+  }
+
+  const parsedId = parseInt(documentId, 10);
+  if (!Number.isInteger(parsedId) || parsedId <= 0) {
     throw new AppError('NOT_FOUND', 404, 'Dokumen tidak ditemukan.');
   }
 
@@ -600,10 +1077,43 @@ async function deleteDocument({ documentId, user }) {
   try {
     await conn.beginTransaction();
 
-    // Remove tags junction entries
-    await documentRepository.setTags(documentId, [], conn);
-    // Remove document record
-    await documentRepository.deleteById(documentId, conn);
+    // 1. Acquire row lock and verify existence within transaction
+    const doc = await documentRepository.findByIdForUpdate(parsedId, conn);
+    if (!doc || !ALLOWED_MODULES.includes(doc.module) || doc.deleted_at !== null) {
+      throw new AppError('NOT_FOUND', 404, 'Dokumen tidak ditemukan.');
+    }
+
+    // 2. Perform soft delete in database (idempotent, records actor and UTC timestamp)
+    const actorId = Number.isInteger(user.user_id) ? user.user_id : null;
+    const deleted = await documentRepository.softDeleteById(parsedId, actorId, conn);
+    if (!deleted) {
+      throw new AppError('NOT_FOUND', 404, 'Dokumen tidak ditemukan.');
+    }
+
+    // CRITICAL (Soft Delete):
+    // - DO NOT unlink physical file (safeUnlink is intentionally omitted)
+    // - DO NOT clear document tags (setTags is intentionally omitted)
+    // - DO NOT delete search index (index is preserved per Rule D-06)
+
+    await activityLogService.logActivity(
+      {
+        action: 'DOCUMENT_DELETED',
+        entityType: 'document',
+        entityId: parsedId,
+        description: `Memindahkan dokumen '${doc.title}' ke tempat sampah`,
+        actor: user,
+        metadata: {
+          document_id: parsedId,
+          title: doc.title,
+          module: doc.module,
+          section_name: doc.section?.section_name || doc.section_name,
+          category_name: doc.category?.category_name || doc.category_name,
+          file_name: doc.file_name,
+        },
+        requestContext,
+      },
+      conn
+    );
 
     await conn.commit();
   } catch (err) {
@@ -613,19 +1123,200 @@ async function deleteDocument({ documentId, user }) {
     conn.release();
   }
 
-  // After DB is committed, clean up physical file from disk (AC-2.14)
-  const uploadRoot = path.resolve(env.upload.dir);
-  const absolutePath = path.resolve(uploadRoot, doc.file_path);
-  await safeUnlink(absolutePath);
+  return {
+    document_id: parsedId,
+    message: 'Dokumen berhasil dipindahkan ke tempat sampah.',
+  };
+}
 
-  // Synchronize index removal with search service
-  searchService.deleteDocumentIndex(documentId).catch((err) => {
-    console.warn(`[SEARCH_SERVICE_TRIGGER] Delete index document ${documentId}:`, err.message);
+/**
+ * Restores a soft-deleted document from Trash. (Super Admin only)
+ * Verifies that the original physical file exists and is readable on server before restoring.
+ *
+ * @param {object|number} params Object containing documentId and user, or documentId number
+ * @param {number} [params.documentId]
+ * @param {object} [params.user] Current authenticated user
+ * @returns {Promise<object>}
+ */
+async function restoreDocument(params) {
+  const documentId =
+    typeof params === 'object' && params !== null ? params.documentId : params;
+  const user =
+    typeof params === 'object' && params !== null ? params.user : null;
+  const requestContext =
+    typeof params === 'object' && params !== null && params.requestContext
+      ? params.requestContext
+      : {};
+
+  if (user) {
+    assertValidAuthenticatedRole(user);
+    if (user.role_id !== ROLE_ID.SUPER_ADMIN) {
+      throw new AppError(
+        'FORBIDDEN',
+        403,
+        'Hanya Super Admin yang berwenang memulihkan dokumen dari tempat sampah.'
+      );
+    }
+  }
+
+  const parsedId = parseInt(documentId, 10);
+  if (!Number.isInteger(parsedId) || parsedId <= 0) {
+    throw new AppError('NOT_FOUND', 404, 'Dokumen tidak ditemukan.');
+  }
+
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+
+    // 1. Acquire row lock and fetch document state within transaction
+    const doc = await documentRepository.findByIdForUpdate(parsedId, conn);
+    if (!doc || !ALLOWED_MODULES.includes(doc.module)) {
+      throw new AppError('NOT_FOUND', 404, 'Dokumen tidak ditemukan.');
+    }
+
+    // 2. Verify document is currently deleted (in trash)
+    if (doc.deleted_at === null) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        400,
+        'Dokumen ini sudah dalam kondisi aktif.'
+      );
+    }
+
+    // 3. Resolve physical file path and verify security boundary (for physical files only)
+    if (doc.source_type !== 'google_drive') {
+      const uploadRoot = path.resolve(env.upload.dir);
+      const absolutePath = path.resolve(uploadRoot, doc.file_path);
+
+      if (!absolutePath.startsWith(uploadRoot)) {
+        throw new AppError('FORBIDDEN', 403, 'Akses berkas tidak valid.');
+      }
+
+      // 4. Verify physical file exists and is readable on disk before database update
+      try {
+        await fs.promises.access(absolutePath, fs.constants.R_OK);
+      } catch (_accessErr) {
+        throw new AppError(
+          'CONFLICT',
+          409,
+          'Berkas fisik dokumen tidak ditemukan di server. Pemulihan dibatalkan demi menjaga integritas sistem.'
+        );
+      }
+    }
+
+    // 5. Verify related section and category still exist in database
+    const sectionId = Number(doc.section_id || doc.section?.section_id);
+    const categoryId = Number(doc.category_id || doc.category?.category_id);
+
+    if (!Number.isInteger(sectionId) || sectionId <= 0 || !Number.isInteger(categoryId) || categoryId <= 0) {
+      throw new AppError(
+        'CONFLICT',
+        409,
+        'Seksi atau kategori asal dokumen tidak ditemukan di sistem. Pemulihan dibatalkan.'
+      );
+    }
+
+    const [sectionExists, categoryExists] = await Promise.all([
+      sectionRepository.findById(sectionId),
+      categoryRepository.findById(categoryId),
+    ]);
+    if (!sectionExists || !categoryExists) {
+      throw new AppError(
+        'CONFLICT',
+        409,
+        'Seksi atau kategori asal dokumen tidak ditemukan di sistem. Pemulihan dibatalkan.'
+      );
+    }
+
+    // 6. Execute atomic restore in database
+    const restored = await documentRepository.restoreById(parsedId, conn);
+    if (!restored) {
+      throw new AppError(
+        'CONFLICT',
+        409,
+        'Gagal memulihkan dokumen karena status dokumen telah berubah secara konkuren.'
+      );
+    }
+
+    await activityLogService.logActivity(
+      {
+        action: 'DOCUMENT_RESTORED',
+        entityType: 'document',
+        entityId: parsedId,
+        description: `Memulihkan dokumen '${doc.title}' dari tempat sampah`,
+        actor: user,
+        metadata: {
+          document_id: parsedId,
+          title: doc.title,
+          module: doc.module,
+          section_name: doc.section?.section_name || doc.section_name,
+          category_name: doc.category?.category_name || doc.category_name,
+          file_name: doc.file_name,
+        },
+        requestContext,
+      },
+      conn
+    );
+
+    await conn.commit();
+
+    return {
+      document_id: parsedId,
+      title: doc.title,
+      restored: true,
+      message: 'Dokumen berhasil dipulihkan dari tempat sampah.',
+    };
+  } catch (err) {
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
+  }
+}
+
+/**
+ * Retrieves paginated list of soft-deleted documents (Trash).
+ *
+ * @param {object} [params={}]
+ * @param {number|string} [params.page=1]
+ * @param {number|string} [params.limit=10]
+ * @param {string} [params.search]
+ * @param {object} [params.user] Current authenticated user
+ * @returns {Promise<object>}
+ */
+async function getTrashDocuments(params = {}) {
+  if (params.user) {
+    assertValidAuthenticatedRole(params.user);
+    if (params.user.role_id !== ROLE_ID.SUPER_ADMIN) {
+      throw new AppError(
+        'FORBIDDEN',
+        403,
+        'Hanya Super Admin yang berwenang mengakses daftar dokumen tempat sampah.'
+      );
+    }
+  }
+
+  const page = Math.max(1, parseInt(params.page, 10) || 1);
+  const rawLimit = parseInt(params.limit, 10) || 10;
+  const limit = Math.min(Math.max(1, rawLimit), MAX_PAGINATION_LIMIT);
+  const search = params.search ? String(params.search).trim() : undefined;
+
+  const { items, totalItems } = await documentRepository.findTrash({
+    search,
+    page,
+    limit,
   });
 
+  const totalPages = Math.ceil(totalItems / limit) || 1;
+
   return {
-    document_id: documentId,
-    message: 'Dokumen berhasil dihapus.',
+    items,
+    pagination: {
+      page,
+      limit,
+      total_items: totalItems,
+      total_pages: totalPages,
+    },
   };
 }
 
@@ -638,8 +1329,11 @@ async function deleteDocument({ documentId, user }) {
  * @returns {Promise<object>}
  */
 async function reindexDocument({ documentId, user }) {
+  // Explicit 3-role allowlist check before any DB lookup (fail-closed)
+  assertValidAuthenticatedRole(user);
+
   const doc = await documentRepository.findById(documentId);
-  if (!doc || !ALLOWED_MODULES.includes(doc.module)) {
+  if (!doc || !ALLOWED_MODULES.includes(doc.module) || doc.deleted_at !== null) {
     throw new AppError('NOT_FOUND', 404, 'Dokumen tidak ditemukan.');
   }
 
@@ -647,12 +1341,8 @@ async function reindexDocument({ documentId, user }) {
     if (doc.uploader.user_id !== user.user_id) {
       throw new AppError('FORBIDDEN', 403, 'Anda hanya dapat mengindeks ulang dokumen milik Anda sendiri.');
     }
-    const userRecord = await userRepository.findById(user.user_id);
-    const divisionId = userRecord?.division_id;
-    const allowedSections =
-      (divisionId ? DIVISION_SECTION_PERMISSIONS[divisionId] : null) ||
-      (userRecord?.section_id ? [userRecord.section_id] : []);
 
+    const { allowedSections } = await resolveStaffAllowedSections(user);
     if (!allowedSections.includes(Number(doc.section.section_id))) {
       throw new AppError(
         'FORBIDDEN',
@@ -660,6 +1350,8 @@ async function reindexDocument({ documentId, user }) {
         'Anda tidak memiliki kewenangan mengindeks dokumen di luar seksi divisi Anda.'
       );
     }
+  } else if (!isAdminEquivalentRole(user.role_id)) {
+    throw new AppError('FORBIDDEN', 403, 'Anda tidak memiliki akses ke fitur ini.');
   }
 
   const indexResult = await searchService.indexDocument(documentId);
@@ -730,7 +1422,7 @@ async function searchDocuments(params) {
   });
 
   if (result && Array.isArray(result.items)) {
-    return result;
+    return sanitizeSearchServiceResult(result, page, limit);
   }
 
   // Graceful fallback to SQL metadata search if search service is unreachable.
@@ -760,7 +1452,7 @@ async function searchDocuments(params) {
 }
 
 /**
- * Triggers a controlled, full-corpus reindex (Decision 2). Admin only.
+ * Triggers a controlled, full-corpus reindex (Decision 2). Admin & Super Admin only.
  *
  * @param {object} params
  * @param {object} params.user Current user
@@ -768,21 +1460,95 @@ async function searchDocuments(params) {
  * @returns {Promise<object>}
  */
 async function reindexCorpus({ user, module: moduleName }) {
-  if (user.role_id !== ROLE_ID.ADMIN) {
-    throw new AppError('FORBIDDEN', 403, 'Hanya Admin yang berwenang melakukan re-index massal korpus.');
+  if (!user || !Number.isInteger(user.role_id)) {
+    throw new AppError('UNAUTHENTICATED', 401, 'Autentikasi diperlukan.');
+  }
+
+  if (!isAdminEquivalentRole(user.role_id)) {
+    throw new AppError(
+      'FORBIDDEN',
+      403,
+      'Hanya Admin atau Super Admin yang berwenang melakukan re-index massal korpus.'
+    );
   }
 
   return searchService.reindexCorpus({ module: moduleName });
 }
 
+/**
+ * Retrieves the complete lifecycle audit trail for a specific document.
+ * Enforces role-based authorization:
+ * - Super Admin: universal access to active and trash documents.
+ * - Admin: access to active documents across all modules.
+ * - Staff: access to active documents within their allowed division sections only.
+ * - Trash documents are strictly restricted to Super Admin only.
+ *
+ * @param {number|string} documentId
+ * @param {object} user Authenticated user
+ * @returns {Promise<Array<object>>}
+ */
+async function getDocumentAuditTrail(documentId, user) {
+  // 1. Explicit 3-role allowlist validation (fail-closed)
+  assertValidAuthenticatedRole(user);
+
+  // 2. Validate documentId format
+  const parsedId = parseInt(documentId, 10);
+  if (!Number.isInteger(parsedId) || parsedId <= 0) {
+    throw new AppError('NOT_FOUND', 404, 'Dokumen tidak ditemukan.');
+  }
+
+  // 3. Retrieve document record from repository
+  const doc = await documentRepository.findById(parsedId);
+  if (!doc || !ALLOWED_MODULES.includes(doc.module)) {
+    throw new AppError('NOT_FOUND', 404, 'Dokumen tidak ditemukan.');
+  }
+
+  // 4. Trash access authorization
+  const isDeleted = doc.deleted_at !== null;
+  if (isDeleted) {
+    if (user.role_id !== ROLE_ID.SUPER_ADMIN) {
+      throw new AppError(
+        'FORBIDDEN',
+        403,
+        'Anda tidak memiliki akses ke riwayat dokumen di tempat sampah.'
+      );
+    }
+  } else {
+    // 5. Active document authorization for Staff
+    if (user.role_id === ROLE_ID.STAFF) {
+      const { allowedSections } = await resolveStaffAllowedSections(user);
+      const docSectionId = Number(doc.section?.section_id || doc.section_id);
+      if (!allowedSections.includes(docSectionId)) {
+        throw new AppError(
+          'FORBIDDEN',
+          403,
+          'Anda tidak memiliki kewenangan mengakses riwayat dokumen di luar seksi divisi Anda.'
+        );
+      }
+    }
+  }
+
+  // 6. Query chronological audit trail from repository via service
+  return activityLogService.getDocumentAuditTrail(parsedId);
+}
+
 module.exports = {
+  assertValidAuthenticatedRole,
+  resolveStaffAllowedSections,
+  assertDocumentUploadCapability,
   getDocuments,
+  getTrashDocuments,
   searchDocuments,
   reindexCorpus,
   uploadDocument,
   getDocumentById,
   getDocumentForDownload,
+  getDocumentForPreview,
+  toGoogleDrivePreviewUrl,
+  getDocumentAuditTrail,
   updateDocument,
   deleteDocument,
+  restoreDocument,
   reindexDocument,
+  validateGoogleDriveUrl,
 };

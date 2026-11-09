@@ -27,14 +27,37 @@ async function getDocuments(req, res, next) {
 }
 
 /**
+ * GET /api/documents/trash
+ * Retrieves paginated list of soft-deleted documents (Super Admin only).
+ */
+async function getTrashDocuments(req, res, next) {
+  try {
+    const result = await documentService.getTrashDocuments({
+      ...req.query,
+      user: req.user ? { ...(req.authSafeUser || {}), ...req.user } : (req.authSafeUser || null),
+    });
+
+    res.status(200).json({
+      data: result,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
  * POST /api/documents
  */
 async function uploadDocument(req, res, next) {
   try {
     const result = await documentService.uploadDocument({
-      user: req.user,
+      user: req.user ? { ...(req.authSafeUser || {}), ...req.user } : (req.authSafeUser || null),
       file: req.file,
       body: req.body,
+      requestContext: {
+        ip: req.ip,
+        userAgent: req.headers['user-agent'],
+      },
     });
 
     res.status(201).json({
@@ -62,13 +85,37 @@ async function getDocumentById(req, res, next) {
 }
 
 /**
+ * GET /api/documents/:id/audit-trail
+ * Retrieves chronological lifecycle audit trail for a document.
+ */
+async function getDocumentAuditTrail(req, res, next) {
+  try {
+    const documentId = parseInt(req.params.id, 10);
+    const user = req.user ? { ...(req.authSafeUser || {}), ...req.user } : (req.authSafeUser || null);
+    const trail = await documentService.getDocumentAuditTrail(documentId, user);
+
+    res.status(200).json({
+      data: trail,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
  * GET /api/documents/:id/download
  */
 async function downloadDocument(req, res, next) {
   try {
     const documentId = parseInt(req.params.id, 10);
-    const { absolutePath, fileName, fileType, fileSize } =
-      await documentService.getDocumentForDownload(documentId);
+    const downloadInfo = await documentService.getDocumentForDownload(documentId);
+
+    if (downloadInfo.isExternal && downloadInfo.externalUrl) {
+      return res.redirect(302, downloadInfo.externalUrl);
+    }
+
+    const { absolutePath, fileName, fileType, fileSize, title, module: docModule } =
+      downloadInfo;
 
     const encodedFileName = encodeURIComponent(fileName);
     res.setHeader(
@@ -78,7 +125,70 @@ async function downloadDocument(req, res, next) {
     res.setHeader('Content-Type', fileType);
     res.setHeader('Content-Length', fileSize);
 
-    res.sendFile(absolutePath);
+    res.sendFile(absolutePath, (err) => {
+      if (err) {
+        if (!res.headersSent) {
+          return next(err);
+        }
+        console.error('[download] Streaming berkas dibatalkan atau koneksi terputus:', err.message);
+        return;
+      }
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * GET /api/documents/:id/preview
+ * Streams document file inline for in-browser preview or provides Google Drive embed preview URL.
+ */
+async function previewDocument(req, res, next) {
+  try {
+    const documentId = parseInt(req.params.id, 10);
+    const previewInfo = await documentService.getDocumentForPreview(documentId);
+
+    // Handle Google Drive documents
+    if (previewInfo.isExternal && previewInfo.sourceType === 'google_drive') {
+      const wantsJson =
+        (req.headers.accept && req.headers.accept.includes('application/json')) ||
+        req.query.format === 'json';
+
+      if (wantsJson) {
+        return res.status(200).json({
+          data: {
+            source_type: 'google_drive',
+            preview_url: previewInfo.previewUrl,
+            external_url: previewInfo.externalUrl,
+            title: previewInfo.title,
+            module: previewInfo.module,
+          },
+        });
+      }
+
+      return res.redirect(302, previewInfo.previewUrl);
+    }
+
+    const { absolutePath, fileName, fileType, fileSize } = previewInfo;
+
+    const encodedFileName = encodeURIComponent(fileName);
+    res.setHeader(
+      'Content-Disposition',
+      `inline; filename="${encodedFileName}"; filename*=UTF-8''${encodedFileName}`
+    );
+    res.setHeader('Content-Type', fileType);
+    res.setHeader('Content-Length', fileSize);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+
+    res.sendFile(absolutePath, (err) => {
+      if (err) {
+        if (!res.headersSent) {
+          return next(err);
+        }
+        console.error('[preview] Streaming berkas dibatalkan atau koneksi terputus:', err.message);
+        return;
+      }
+    });
   } catch (err) {
     next(err);
   }
@@ -92,8 +202,12 @@ async function updateDocument(req, res, next) {
     const documentId = parseInt(req.params.id, 10);
     const result = await documentService.updateDocument({
       documentId,
-      user: req.user,
+      user: req.user ? { ...(req.authSafeUser || {}), ...req.user } : (req.authSafeUser || null),
       body: req.body,
+      requestContext: {
+        ip: req.ip,
+        userAgent: req.headers['user-agent'],
+      },
     });
 
     res.status(200).json({
@@ -112,7 +226,35 @@ async function deleteDocument(req, res, next) {
     const documentId = parseInt(req.params.id, 10);
     const result = await documentService.deleteDocument({
       documentId,
-      user: req.user,
+      user: req.user ? { ...(req.authSafeUser || {}), ...req.user } : (req.authSafeUser || null),
+      requestContext: {
+        ip: req.ip,
+        userAgent: req.headers['user-agent'],
+      },
+    });
+
+    res.status(200).json({
+      data: result,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * POST /api/documents/:id/restore
+ * Restores a soft-deleted document from Trash (Super Admin only).
+ */
+async function restoreDocument(req, res, next) {
+  try {
+    const documentId = parseInt(req.params.id, 10);
+    const result = await documentService.restoreDocument({
+      documentId,
+      user: req.user ? { ...(req.authSafeUser || {}), ...req.user } : (req.authSafeUser || null),
+      requestContext: {
+        ip: req.ip,
+        userAgent: req.headers['user-agent'],
+      },
     });
 
     res.status(200).json({
@@ -183,6 +325,9 @@ async function reindexCorpus(req, res, next) {
  */
 async function suggestDescription(req, res, next) {
   try {
+    // Defense-in-depth: validate upload capability before processing file buffer
+    await documentService.assertDocumentUploadCapability(req.user);
+
     if (!req.file || !req.file.buffer) {
       throw new AppError(
         'VALIDATION_ERROR',
@@ -349,13 +494,17 @@ async function suggestDescription(req, res, next) {
 
 module.exports = {
   getDocuments,
+  getTrashDocuments,
   searchDocuments,
   reindexCorpus,
   uploadDocument,
   getDocumentById,
+  getDocumentAuditTrail,
   downloadDocument,
+  previewDocument,
   updateDocument,
   deleteDocument,
+  restoreDocument,
   reindexDocument,
   suggestDescription,
 };

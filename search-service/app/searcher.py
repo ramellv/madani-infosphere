@@ -118,7 +118,9 @@ def search_documents(
         # -------------------------------------------------------------
         # Step A: Build Base SQL Filter Clauses
         # -------------------------------------------------------------
-        filters = []
+        # CRITICAL (Soft Delete): Active documents only. Soft-deleted documents (deleted_at IS NOT NULL)
+        # must never be discovered as candidate documents in normal search.
+        filters = ["d.deleted_at IS NULL"]
         filter_params = []
 
         if module:
@@ -198,10 +200,7 @@ def search_documents(
         # -------------------------------------------------------------
         doc_placeholders = ", ".join(["%s"] * len(all_candidate_ids))
         docs_fetch_query = f"""
-            SELECT d.document_id, d.user_id, d.section_id, d.category_id,
-                   d.title, d.description, d.file_name, d.file_type, d.file_size,
-                   d.index_status, d.module, d.year, d.references_link,
-                   d.created_at, d.updated_at,
+            SELECT d.*,
                    s.section_name,
                    c.category_name,
                    u.full_name AS uploader_name,
@@ -211,7 +210,7 @@ def search_documents(
             JOIN categories c ON d.category_id = c.category_id
             JOIN users u ON d.user_id = u.user_id
             JOIN divisions dv ON u.division_id = dv.division_id
-            WHERE d.document_id IN ({doc_placeholders})
+            WHERE d.document_id IN ({doc_placeholders}) AND d.deleted_at IS NULL
         """
         cursor.execute(docs_fetch_query, tuple(all_candidate_ids))
         docs_map = {row["document_id"]: row for row in cursor.fetchall()}
@@ -317,24 +316,35 @@ def search_documents(
             d_norm = doc_norms.get(did, 0.0)
             doc_matched_terms = matched_scores.get(did, {})
 
-            if query_norm > 0 and d_norm > 0 and doc_matched_terms:
+            if (
+                math.isfinite(query_norm)
+                and query_norm > 0
+                and math.isfinite(d_norm)
+                and d_norm > 0
+                and doc_matched_terms
+            ):
                 dot_product = sum(
                     query_weights.get(term, 0.0) * score
                     for term, score in doc_matched_terms.items()
                 )
                 raw_cosine = dot_product / (query_norm * d_norm)
-                content_score = min(1.0, max(0.0, raw_cosine))
+                content_score = (
+                    min(1.0, max(0.0, raw_cosine))
+                    if math.isfinite(raw_cosine)
+                    else 0.0
+                )
             else:
                 content_score = 0.0
 
             # 2. Metadata Relevance
-            meta_score = calculate_metadata_score(
+            raw_meta_score = calculate_metadata_score(
                 title=doc["title"],
                 description=doc.get("description"),
                 tags=doc_tags_list,
                 raw_query=clean_query,
                 query_tokens=query_tokens,
             )
+            meta_score = raw_meta_score if math.isfinite(raw_meta_score) else 0.0
 
             # 3. Transparent Combination based on document index_status
             idx_status = doc["index_status"]
@@ -358,18 +368,24 @@ def search_documents(
                 similarity_score = meta_score
                 match_type = "metadata"
 
-            # Filter out zero relevance matches
-            if similarity_score <= 0.0:
+            # Filter out non-finite or non-positive relevance matches
+            if not math.isfinite(similarity_score) or similarity_score <= 0.0:
                 continue
+
+            valid_similarity_score = float(similarity_score)
+            valid_content_score = float(content_score) if math.isfinite(content_score) and content_score > 0.0 else 0.0
+            valid_meta_score = float(meta_score) if math.isfinite(meta_score) and meta_score > 0.0 else 0.0
 
             # Assemble clean output item
             item_data = {
                 "document_id": doc["document_id"],
                 "title": doc["title"],
                 "description": doc["description"],
-                "file_name": doc["file_name"],
-                "file_type": doc["file_type"],
-                "file_size": doc["file_size"],
+                "source_type": doc.get("source_type") or "file",
+                "external_url": doc.get("external_url"),
+                "file_name": doc.get("file_name"),
+                "file_type": doc.get("file_type"),
+                "file_size": doc.get("file_size"),
                 "year": doc["year"],
                 "references_link": doc["references_link"],
                 "index_status": doc["index_status"],
@@ -391,9 +407,9 @@ def search_documents(
                 },
                 "tags": tags_by_doc.get(did, []),
                 "matched_terms": list(matched_scores.get(did, {}).keys()),
-                "similarity_score": round(similarity_score, 4),
-                "content_score": round(content_score, 4),
-                "metadata_score": round(meta_score, 4),
+                "similarity_score": valid_similarity_score,
+                "content_score": valid_content_score,
+                "metadata_score": valid_meta_score,
                 "match_type": match_type,
             }
             scored_results.append(item_data)

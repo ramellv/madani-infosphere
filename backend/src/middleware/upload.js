@@ -92,6 +92,12 @@ const uploadSingle = multerInstance.single('file');
  * Wrapper middleware to intercept Multer errors and convert them to standard AppError.
  */
 function uploadMiddleware(req, res, next) {
+  // If request is not multipart/form-data (e.g. application/json for external documents), skip Multer
+  const contentType = req.headers['content-type'] || '';
+  if (!contentType.includes('multipart/form-data')) {
+    return next();
+  }
+
   uploadSingle(req, res, (err) => {
     if (!err) {
       return next();

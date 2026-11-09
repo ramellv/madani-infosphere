@@ -51,10 +51,32 @@ export interface DocumentFormModalProps {
 const ALLOWED_EXTENSIONS = [".pdf", ".docx", ".csv", ".xlsx", ".pptx"];
 const MAX_FILE_SIZE_BYTES = 25 * 1024 * 1024; // 25 MB
 
-function formatFileSize(bytes: number): string {
+function formatFileSize(bytes: number | null | undefined): string {
+  if (bytes === null || bytes === undefined) return "-";
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function isValidGoogleDriveUrl(url: string): boolean {
+  if (!url) return false;
+  try {
+    const parsed = new URL(url.trim());
+    if (parsed.protocol !== "https:") return false;
+    const hostname = parsed.hostname.toLowerCase();
+    if (hostname !== "docs.google.com" && hostname !== "drive.google.com") return false;
+    const pathname = parsed.pathname;
+    const isDocs = hostname === "docs.google.com" && /^\/document\/d\/[a-zA-Z0-9_-]+/i.test(pathname);
+    const isSheets = hostname === "docs.google.com" && /^\/spreadsheets\/d\/[a-zA-Z0-9_-]+/i.test(pathname);
+    const isSlides = hostname === "docs.google.com" && /^\/presentation\/d\/[a-zA-Z0-9_-]+/i.test(pathname);
+    const isDrive = hostname === "drive.google.com" && (
+      /^\/file\/d\/[a-zA-Z0-9_-]+/i.test(pathname) ||
+      (pathname === "/open" && parsed.searchParams.has("id"))
+    );
+    return isDocs || isSheets || isSlides || isDrive;
+  } catch {
+    return false;
+  }
 }
 
 interface DocumentFormInnerProps {
@@ -83,6 +105,12 @@ function DocumentFormInner({
   const isEditMode = Boolean(existingDocument);
 
   // Initialize form state directly from props (No cascading setState in effects)
+  const [sourceType, setSourceType] = useState<"file" | "google_drive">(
+    existingDocument?.source_type || "file"
+  );
+  const [externalUrl, setExternalUrl] = useState<string>(
+    existingDocument?.external_url || ""
+  );
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState<string>(existingDocument?.title || "");
   const [description, setDescription] = useState<string>(
@@ -180,10 +208,19 @@ function DocumentFormInner({
   const validateForm = (): boolean => {
     const newErrors: Record<string, string> = {};
 
-    // 1. File (Upload mode only)
-    if (!isEditMode) {
-      if (!file) {
+    // 1. Source specific validation
+    if (sourceType === "file") {
+      if (!isEditMode && !file) {
         newErrors.file = "Berkas dokumen wajib dipilih.";
+      }
+    } else {
+      // sourceType === "google_drive"
+      const trimmedUrl = externalUrl.trim();
+      if (!trimmedUrl) {
+        newErrors.external_url = "URL Google Drive wajib diisi.";
+      } else if (!isValidGoogleDriveUrl(trimmedUrl)) {
+        newErrors.external_url =
+          "Tautan harus berupa dokumen Google Docs (/document/d/...), Sheets (/spreadsheets/d/...), atau Slides (/presentation/d/...).";
       }
     }
 
@@ -259,6 +296,10 @@ function DocumentFormInner({
           tag_ids: selectedTagIds,
         };
 
+        if (existingDocument.source_type === "google_drive") {
+          payload.external_url = externalUrl.trim();
+        }
+
         const result = await documentApi.updateDocument(
           existingDocument.document_id,
           payload
@@ -270,14 +311,20 @@ function DocumentFormInner({
         onClose();
       } else {
         // Upload Mode: submit multipart/form-data
-        if (!file) {
-          setErrors((prev) => ({ ...prev, file: "Berkas dokumen wajib diunggah." }));
-          setIsSubmitting(false);
-          return;
+        const formData = new FormData();
+        formData.append("source_type", sourceType);
+
+        if (sourceType === "file") {
+          if (!file) {
+            setErrors((prev) => ({ ...prev, file: "Berkas dokumen wajib diunggah." }));
+            setIsSubmitting(false);
+            return;
+          }
+          formData.append("file", file);
+        } else {
+          formData.append("external_url", externalUrl.trim());
         }
 
-        const formData = new FormData();
-        formData.append("file", file);
         formData.append("title", title.trim());
         formData.append("section_id", String(section.section_id));
         formData.append("category_id", String(categoryId));
@@ -359,8 +406,87 @@ function DocumentFormInner({
         </span>
       </div>
 
-      {/* File Input: Upload Mode Dropzone vs Edit Mode Information */}
-      {!isEditMode ? (
+      {/* Source Type Selector (Upload Mode only) */}
+      {!isEditMode && (
+        <div className="flex flex-col gap-1.5">
+          <label className="text-sm font-semibold text-text-primary">
+            Sumber Dokumen <span className="text-error" aria-hidden="true">*</span>
+          </label>
+          <div className="grid grid-cols-2 gap-2 p-1 bg-gray-100 rounded-lg">
+            <button
+              type="button"
+              disabled={isSubmitting}
+              onClick={() => {
+                setSourceType("file");
+                setErrors((prev) => {
+                  const copy = { ...prev };
+                  delete copy.external_url;
+                  return copy;
+                });
+              }}
+              className={`flex items-center justify-center gap-2 py-2 px-3 rounded-md text-xs font-semibold transition-all ${
+                sourceType === "file"
+                  ? "bg-white text-brown shadow-xs"
+                  : "text-text-muted hover:text-text-primary"
+              }`}
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+              </svg>
+              File Lokal (Unggah Berkas)
+            </button>
+            <button
+              type="button"
+              disabled={isSubmitting}
+              onClick={() => {
+                setSourceType("google_drive");
+                setErrors((prev) => {
+                  const copy = { ...prev };
+                  delete copy.file;
+                  return copy;
+                });
+              }}
+              className={`flex items-center justify-center gap-2 py-2 px-3 rounded-md text-xs font-semibold transition-all ${
+                sourceType === "google_drive"
+                  ? "bg-white text-brown shadow-xs"
+                  : "text-text-muted hover:text-text-primary"
+              }`}
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+              </svg>
+              Google Drive (Docs / Sheets / Slides)
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Google Drive URL Input (Upload Mode) */}
+      {!isEditMode && sourceType === "google_drive" && (
+        <TextField
+          label="Tautan Google Drive (Docs / Sheets / Slides)"
+          type="url"
+          required
+          placeholder="https://docs.google.com/document/d/... atau https://drive.google.com/file/d/..."
+          value={externalUrl}
+          onChange={(e) => {
+            setExternalUrl(e.target.value);
+            if (errors.external_url) {
+              setErrors((prev) => {
+                const copy = { ...prev };
+                delete copy.external_url;
+                return copy;
+              });
+            }
+          }}
+          disabled={isSubmitting}
+          errorMessage={errors.external_url}
+          helperText="Mendukung tautan resmi Google Docs (/document/d/...), Google Sheets (/spreadsheets/d/...), atau Google Slides (/presentation/d/...)."
+        />
+      )}
+
+      {/* File Dropzone (Upload Mode for File) */}
+      {!isEditMode && sourceType === "file" && (
         <div className="flex flex-col gap-1.5">
           <label
             htmlFor="document-file-input"
@@ -487,8 +613,55 @@ function DocumentFormInner({
             </p>
           )}
         </div>
-      ) : (
-        /* Edit Mode: Read-Only Document File Details */
+      )}
+
+      {/* Edit Mode Information */}
+      {isEditMode && existingDocument?.source_type === "google_drive" && (
+        <div className="flex flex-col gap-2">
+          <div className="rounded-xl border border-blue-200 bg-blue-50/50 p-3.5 flex items-center justify-between gap-3 shadow-2xs">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center shrink-0">
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                </svg>
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-text-primary">Sumber Dokumen: Google Drive</p>
+                <p className="text-xs text-text-muted mt-0.5 truncate">{existingDocument.external_url}</p>
+              </div>
+            </div>
+            <a
+              href={existingDocument.external_url || "#"}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-xs font-semibold text-blue-700 hover:text-blue-900 underline shrink-0 inline-flex items-center gap-1"
+            >
+              Buka Tautan ↗
+            </a>
+          </div>
+          <TextField
+            label="URL Google Drive"
+            type="url"
+            required
+            value={externalUrl}
+            onChange={(e) => {
+              setExternalUrl(e.target.value);
+              if (errors.external_url) {
+                setErrors((prev) => {
+                  const copy = { ...prev };
+                  delete copy.external_url;
+                  return copy;
+                });
+              }
+            }}
+            disabled={isSubmitting}
+            errorMessage={errors.external_url}
+            helperText="Mendukung tautan resmi Google Docs, Google Sheets, atau Google Slides."
+          />
+        </div>
+      )}
+
+      {isEditMode && existingDocument?.source_type !== "google_drive" && (
         <div className="rounded-xl border border-border-default/70 bg-gray-50/70 p-3.5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-9 h-9 rounded-lg bg-gray-200 text-gray-700 flex items-center justify-center shrink-0">
@@ -513,7 +686,7 @@ function DocumentFormInner({
               </p>
               <p className="text-xs text-text-muted">
                 {existingDocument
-                  ? `${formatFileSize(existingDocument.file_size)} • Berkas dokumen terkunci`
+                  ? `${formatFileSize(existingDocument.file_size)} • Berkas dokumen lokal terkunci`
                   : "Berkas terkunci"}
               </p>
             </div>

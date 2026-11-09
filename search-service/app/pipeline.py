@@ -29,9 +29,7 @@ def fetch_document_metadata(document_id: int) -> Optional[Dict[str, Any]]:
     with get_db_cursor(dict_cursor=True, commit=False) as (cursor, _):
         cursor.execute(
             """
-            SELECT document_id, user_id, section_id, category_id,
-                   title, description, file_path, file_name, file_type,
-                   file_size, index_status, module, year, created_at, updated_at
+            SELECT *
             FROM documents
             WHERE document_id = %s
             """,
@@ -92,7 +90,25 @@ def process_document(document_id: int) -> Dict[str, Any]:
             "error": f"Dokumen dengan ID {document_id} tidak ditemukan.",
         }
 
-    file_path_str = doc["file_path"]
+    source_type = doc.get("source_type") or "file"
+    file_path_str = doc.get("file_path")
+
+    # Step A0: Google Drive / external documents without local physical file
+    if source_type == "google_drive" or not file_path_str:
+        delete_document_index(document_id)
+        update_document_index_status(document_id, "no_text")
+        logger.info(
+            "[PIPELINE] Dokumen %d bersumber google_drive / tanpa berkas fisik ditetapkan sebagai no_text",
+            document_id,
+        )
+        return {
+            "success": True,
+            "document_id": document_id,
+            "index_status": "no_text",
+            "terms_count": 0,
+            "message": "Dokumen Google Drive tidak diindeks teks fisik.",
+        }
+
     ext = Path(file_path_str).suffix.lower()
 
     # Step A: Explicit no_text formats per project specification
@@ -274,7 +290,18 @@ def reindex_corpus(module: Optional[str] = None) -> Dict[str, Any]:
         if not doc:
             continue
 
-        ext = Path(doc["file_path"]).suffix.lower()
+        source_type = doc.get("source_type") or "file"
+        file_path_str = doc.get("file_path")
+
+        # Guard: External cloud documents (Google Drive) or records without a physical file
+        if source_type == "google_drive" or not file_path_str:
+            if did in target_doc_ids:
+                delete_document_index(did)
+                update_document_index_status(did, "no_text")
+            skipped_count += 1
+            continue
+
+        ext = Path(file_path_str).suffix.lower()
         if ext in NO_TEXT_EXTENSIONS:
             if did in target_doc_ids:
                 delete_document_index(did)
@@ -282,7 +309,7 @@ def reindex_corpus(module: Optional[str] = None) -> Dict[str, Any]:
             skipped_count += 1
             continue
 
-        resolved = resolve_file_path(doc["file_path"])
+        resolved = resolve_file_path(file_path_str)
         extraction = extract_text_from_file(resolved, doc.get("file_type"))
 
         if extraction.status != "extracted" or not extraction.text:

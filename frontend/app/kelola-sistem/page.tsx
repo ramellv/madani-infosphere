@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useCallback } from "react";
-import { useAuth } from "@/lib/auth";
+import { useAuth, ROLE_ID, isSuperAdmin } from "@/lib/auth";
 import {
   ProtectedRoute,
   TopNavbar,
@@ -23,6 +23,7 @@ import {
   EmptyState,
   Select,
   PasswordField,
+  Pagination,
 } from "@/components/ui";
 import {
   categoryApi,
@@ -30,15 +31,27 @@ import {
   userApi,
   divisionApi,
   roleApi,
+  documentApi,
   ApiClientError,
 } from "@/lib/api-client";
-import type { Category, Tag, SystemUser, Division, Role } from "@/types";
+import { DocumentAuditTimeline } from "@/components/documents";
+import type {
+  Category,
+  Tag,
+  SystemUser,
+  Division,
+  Role,
+  TrashDocumentItem,
+  DocumentPagination,
+} from "@/types";
 
-type TabKey = "categories" | "tags" | "users";
+type TabKey = "categories" | "tags" | "users" | "trash";
 
 export default function KelolaSistemPage() {
   const { user, logout } = useAuth();
+  const isUserSuperAdmin = useMemo(() => isSuperAdmin(user), [user]);
   const [activeTab, setActiveTab] = useState<TabKey>("categories");
+  const currentTab = activeTab;
 
   // Notification / Toast state
   const [toastMessage, setToastMessage] = useState<{
@@ -105,7 +118,7 @@ export default function KelolaSistemPage() {
   const [userError, setUserError] = useState<string | null>(null);
   const [userSearch, setUserSearch] = useState("");
   const [userStatusFilter, setUserStatusFilter] = useState<"ALL" | "ACTIVE" | "INACTIVE">("ALL");
-  const [userRoleFilter, setUserRoleFilter] = useState<"ALL" | "1" | "2">("ALL");
+  const [userRoleFilter, setUserRoleFilter] = useState<"ALL" | "1" | "2" | "3">("ALL");
 
   // Modal Create User State
   const [isCreateUserModalOpen, setIsCreateUserModalOpen] = useState(false);
@@ -142,6 +155,26 @@ export default function KelolaSistemPage() {
 
   // Trigger counter to re-fetch data after mutations
   const [reloadKey, setReloadKey] = useState(0);
+
+  // ---------------------------------------------------------------------------
+  // Trash Documents State (Revision 1 - Phase 4.2)
+  // ---------------------------------------------------------------------------
+  const [trashDocuments, setTrashDocuments] = useState<TrashDocumentItem[]>([]);
+  const [trashPagination, setTrashPagination] = useState<DocumentPagination | null>(null);
+  const [isLoadingTrash, setIsLoadingTrash] = useState(false);
+  const [trashError, setTrashError] = useState<string | null>(null);
+  const [trashSearchInput, setTrashSearchInput] = useState("");
+  const [trashSearchQuery, setTrashSearchQuery] = useState("");
+  const [trashPage, setTrashPage] = useState(1);
+  const [trashReloadKey, setTrashReloadKey] = useState(0);
+
+  // Detail Modal state
+  const [selectedTrashDoc, setSelectedTrashDoc] = useState<TrashDocumentItem | null>(null);
+
+  // Restore confirmation state
+  const [documentToRestore, setDocumentToRestore] = useState<TrashDocumentItem | null>(null);
+  const [isRestoring, setIsRestoring] = useState(false);
+  const [restoreError, setRestoreError] = useState<string | null>(null);
 
   // Initial and reactive data loader
   useEffect(() => {
@@ -531,9 +564,9 @@ export default function KelolaSistemPage() {
       return;
     }
 
-    // Client-side self demotion protection check
-    if (user?.user_id === editingUser.user_id && roleId !== 1) {
-      setEditUserFormError("Admin tidak dapat menurunkan peran (role) akun sendiri.");
+    // Client-side self role change protection check
+    if (user?.user_id === editingUser.user_id && roleId !== editingUser.role_id) {
+      setEditUserFormError("Super Admin tidak dapat mengubah atau menurunkan peran (role) akun sendiri.");
       return;
     }
 
@@ -562,6 +595,10 @@ export default function KelolaSistemPage() {
   };
 
   const handleOpenStatusDialog = (u: SystemUser) => {
+    if (user?.user_id === u.user_id && u.is_active) {
+      showToast("Super Admin tidak dapat menonaktifkan akun sendiri.", "error");
+      return;
+    }
     setStatusTargetUser(u);
     setStatusActionError(null);
     setIsStatusDialogOpen(true);
@@ -572,7 +609,7 @@ export default function KelolaSistemPage() {
 
     // Self deactivation check
     if (user?.user_id === statusTargetUser.user_id && statusTargetUser.is_active) {
-      setStatusActionError("Admin tidak dapat menonaktifkan akun sendiri.");
+      setStatusActionError("Super Admin tidak dapat menonaktifkan akun sendiri.");
       return;
     }
 
@@ -665,8 +702,197 @@ export default function KelolaSistemPage() {
     }
   };
 
+  // Helper date-time formatter for Trash items
+  const formatIndonesianDateTime = (isoDate?: string | null) => {
+    if (!isoDate) return "-";
+    try {
+      return new Intl.DateTimeFormat("id-ID", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        timeZone: "Asia/Jakarta",
+      }).format(new Date(isoDate));
+    } catch {
+      return isoDate;
+    }
+  };
+
+  // Helper file size formatter
+  const formatFileSize = (bytes?: number | null) => {
+    if (bytes === undefined || bytes === null || isNaN(bytes)) return "-";
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  };
+
+  // Helper module label
+  const getModuleLabel = (mod?: string) => {
+    switch (mod) {
+      case "program":
+        return "Program & Inisiatif";
+      case "knowledge_center":
+        return "Knowledge Center";
+      case "sop":
+        return "SOP & Kebijakan";
+      default:
+        return mod || "-";
+    }
+  };
+
+  // Helper module badge
+  const getModuleBadge = (mod?: string) => {
+    switch (mod) {
+      case "program":
+        return (
+          <span className="px-2 py-0.5 text-xs font-medium rounded-full bg-blue-50 text-blue-800 border border-blue-200">
+            Program
+          </span>
+        );
+      case "knowledge_center":
+        return (
+          <span className="px-2 py-0.5 text-xs font-medium rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
+            Knowledge Center
+          </span>
+        );
+      case "sop":
+        return (
+          <span className="px-2 py-0.5 text-xs font-medium rounded-full bg-purple-50 text-purple-800 border border-purple-200">
+            SOP
+          </span>
+        );
+      default:
+        return null;
+    }
+  };
+
+  // ---------------------------------------------------------------------------
+  // Trash Documents Handlers (Revision 1 - Phase 4.2)
+  // ---------------------------------------------------------------------------
+  useEffect(() => {
+    if (currentTab !== "trash") return;
+
+    let isMounted = true;
+
+    async function loadTrash() {
+      setIsLoadingTrash(true);
+      setTrashError(null);
+      try {
+        const res = await documentApi.getTrashDocuments({
+          page: trashPage,
+          limit: 10,
+          search: trashSearchQuery.trim() ? trashSearchQuery.trim() : undefined,
+        });
+        if (isMounted) {
+          setTrashDocuments(res.items);
+          setTrashPagination(res.pagination);
+        }
+      } catch (err) {
+        if (isMounted) {
+          if (err instanceof ApiClientError) {
+            if (err.status === 403) {
+              setTrashError("Hanya Super Admin yang berwenang mengakses daftar dokumen tempat sampah.");
+            } else if (err.status === 401) {
+              setTrashError("Sesi Anda telah kedaluwarsa. Silakan masuk kembali.");
+            } else {
+              setTrashError(err.message || "Gagal memuat daftar dokumen terhapus.");
+            }
+          } else if (err instanceof Error) {
+            setTrashError(err.message);
+          } else {
+            setTrashError("Gagal memuat dokumen terhapus dari server.");
+          }
+        }
+      } finally {
+        if (isMounted) {
+          setIsLoadingTrash(false);
+        }
+      }
+    }
+
+    loadTrash();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [currentTab, trashPage, trashSearchQuery, trashReloadKey]);
+
+  const handleTrashSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setTrashPage(1);
+    setTrashSearchQuery(trashSearchInput.trim());
+  };
+
+  const handleClearTrashSearch = () => {
+    setTrashSearchInput("");
+    setTrashPage(1);
+    setTrashSearchQuery("");
+  };
+
+  const handleTrashPageChange = (newPage: number) => {
+    setTrashPage(newPage);
+  };
+
+  const handleOpenRestoreConfirm = (doc: TrashDocumentItem) => {
+    setDocumentToRestore(doc);
+    setRestoreError(null);
+  };
+
+  const handleCloseRestoreConfirm = () => {
+    if (!isRestoring) {
+      setDocumentToRestore(null);
+      setRestoreError(null);
+    }
+  };
+
+  const handleExecuteRestore = async () => {
+    if (!documentToRestore || isRestoring) return;
+    setIsRestoring(true);
+    setRestoreError(null);
+
+    try {
+      const res = await documentApi.restoreDocument(documentToRestore.document_id);
+      showToast(res.message || `Dokumen "${documentToRestore.title}" berhasil dipulihkan.`, "success");
+
+      setDocumentToRestore(null);
+
+      if (selectedTrashDoc?.document_id === documentToRestore.document_id) {
+        setSelectedTrashDoc(null);
+      }
+
+      // If last item on page > 1 was restored, drop down one page
+      if (trashDocuments.length === 1 && trashPage > 1) {
+        setTrashPage((prev) => Math.max(1, prev - 1));
+      } else {
+        setTrashReloadKey((prev) => prev + 1);
+      }
+    } catch (err) {
+      let msg = "Gagal memulihkan dokumen. Silakan coba lagi.";
+      if (err instanceof ApiClientError) {
+        if (err.status === 401) {
+          msg = "Sesi Anda telah kedaluwarsa. Silakan masuk kembali.";
+        } else if (err.status === 403) {
+          msg = "Hanya Super Admin yang berwenang memulihkan dokumen dari tempat sampah.";
+        } else if (err.status === 404) {
+          msg = "Dokumen tidak ditemukan atau statusnya sudah berubah.";
+        } else if (err.status === 409) {
+          msg = err.message || "Dokumen belum dapat dipulihkan karena berkas fisik atau relasinya tidak valid di server.";
+        } else {
+          msg = err.message || msg;
+        }
+      } else if (err instanceof Error) {
+        msg = err.message;
+      }
+      setRestoreError(msg);
+      showToast(msg, "error");
+    } finally {
+      setIsRestoring(false);
+    }
+  };
+
   return (
-    <ProtectedRoute allowedRoles={["Admin"]}>
+    <ProtectedRoute allowedRoles={[ROLE_ID.SUPER_ADMIN]}>
       <div className="min-h-screen flex flex-col bg-canvas text-text-primary">
         <TopNavbar
           user={
@@ -675,6 +901,7 @@ export default function KelolaSistemPage() {
                   name: user.full_name,
                   email: user.email,
                   role: user.role.role_name.toUpperCase(),
+                  roleId: user.role.role_id,
                 }
               : null
           }
@@ -719,7 +946,7 @@ export default function KelolaSistemPage() {
                 type="button"
                 onClick={() => setActiveTab("categories")}
                 className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
-                  activeTab === "categories"
+                  currentTab === "categories"
                     ? "border-brown text-brown font-semibold bg-white rounded-t-lg"
                     : "border-transparent text-text-muted hover:text-text-primary hover:border-gray-300"
                 }`}
@@ -742,7 +969,7 @@ export default function KelolaSistemPage() {
                 type="button"
                 onClick={() => setActiveTab("tags")}
                 className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
-                  activeTab === "tags"
+                  currentTab === "tags"
                     ? "border-brown text-brown font-semibold bg-white rounded-t-lg"
                     : "border-transparent text-text-muted hover:text-text-primary hover:border-gray-300"
                 }`}
@@ -765,7 +992,7 @@ export default function KelolaSistemPage() {
                 type="button"
                 onClick={() => setActiveTab("users")}
                 className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
-                  activeTab === "users"
+                  currentTab === "users"
                     ? "border-brown text-brown font-semibold bg-white rounded-t-lg"
                     : "border-transparent text-text-muted hover:text-text-primary hover:border-gray-300"
                 }`}
@@ -783,10 +1010,35 @@ export default function KelolaSistemPage() {
                   {users.length}
                 </span>
               </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab("trash")}
+                className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
+                  currentTab === "trash"
+                    ? "border-brown text-brown font-semibold bg-white rounded-t-lg"
+                    : "border-transparent text-text-muted hover:text-text-primary hover:border-gray-300"
+                }`}
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth="1.8"
+                    d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+                  />
+                </svg>
+                <span>Dokumen Terhapus</span>
+                {trashPagination && (
+                  <span className="px-2 py-0.5 text-xs rounded-full bg-red-50 text-red-900 border border-red-200">
+                    {trashPagination.total_items}
+                  </span>
+                )}
+              </button>
             </div>
 
             {/* TAB 1: KATEGORI DOKUMEN */}
-            {activeTab === "categories" && (
+            {currentTab === "categories" && (
               <Card>
                 <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border-default/60">
                   <div>
@@ -959,7 +1211,7 @@ export default function KelolaSistemPage() {
             )}
 
             {/* TAB 2: TAG DOKUMEN */}
-            {activeTab === "tags" && (
+            {currentTab === "tags" && (
               <Card>
                 <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border-default/60">
                   <div>
@@ -1125,7 +1377,7 @@ export default function KelolaSistemPage() {
             )}
 
             {/* TAB 3: PENGGUNA SISTEM (Module 5B) */}
-            {activeTab === "users" && (
+            {currentTab === "users" && (
               <Card>
                 <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border-default/60">
                   <div>
@@ -1182,9 +1434,10 @@ export default function KelolaSistemPage() {
                       <div className="w-full sm:w-40">
                         <Select
                           value={userRoleFilter}
-                          onChange={(e) => setUserRoleFilter(e.target.value as "ALL" | "1" | "2")}
+                          onChange={(e) => setUserRoleFilter(e.target.value as "ALL" | "1" | "2" | "3")}
                           options={[
                             { value: "ALL", label: "Semua Peran" },
+                            { value: "3", label: "Super Admin" },
                             { value: "1", label: "Admin" },
                             { value: "2", label: "Staff" },
                           ]}
@@ -1289,7 +1542,9 @@ export default function KelolaSistemPage() {
                                   <div className="flex items-center gap-3">
                                     <div
                                       className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs shrink-0 select-none ${
-                                        u.role_id === 1
+                                        u.role_id === 3
+                                          ? "bg-purple-100 text-purple-900 border border-purple-300"
+                                          : u.role_id === 1
                                           ? "bg-amber-100 text-amber-900 border border-amber-300"
                                           : "bg-emerald-100 text-emerald-900 border border-emerald-300"
                                       }`}
@@ -1317,7 +1572,10 @@ export default function KelolaSistemPage() {
                                   {u.division_name || "-"}
                                 </td>
                                 <td className="py-3.5 px-4 text-center">
-                                  <Badge variant={u.role_id === 1 ? "admin" : "primary"} size="sm">
+                                  <Badge
+                                    variant={u.role_id === 3 ? "admin" : u.role_id === 1 ? "warning" : "primary"}
+                                    size="sm"
+                                  >
                                     {u.role_name}
                                   </Badge>
                                 </td>
@@ -1381,10 +1639,25 @@ export default function KelolaSistemPage() {
                                     <button
                                       type="button"
                                       onClick={() => handleOpenStatusDialog(u)}
-                                      title={u.is_active ? "Nonaktifkan Akun" : "Aktifkan Akun"}
-                                      aria-label={u.is_active ? `Nonaktifkan akun ${u.full_name}` : `Aktifkan akun ${u.full_name}`}
+                                      disabled={isCurrentAuthUser && u.is_active}
+                                      title={
+                                        isCurrentAuthUser && u.is_active
+                                          ? "Tidak dapat menonaktifkan akun sendiri"
+                                          : u.is_active
+                                          ? "Nonaktifkan Akun"
+                                          : "Aktifkan Akun"
+                                      }
+                                      aria-label={
+                                        isCurrentAuthUser && u.is_active
+                                          ? "Tidak dapat menonaktifkan akun sendiri"
+                                          : u.is_active
+                                          ? `Nonaktifkan akun ${u.full_name}`
+                                          : `Aktifkan akun ${u.full_name}`
+                                      }
                                       className={`p-1.5 rounded-lg transition-colors ${
-                                        u.is_active
+                                        isCurrentAuthUser && u.is_active
+                                          ? "text-gray-300 cursor-not-allowed opacity-40"
+                                          : u.is_active
                                           ? "text-gray-500 hover:text-red-600 hover:bg-red-50"
                                           : "text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50"
                                       }`}
@@ -1417,6 +1690,266 @@ export default function KelolaSistemPage() {
                         </tbody>
                       </table>
                     </div>
+                  )}
+                </CardContent>
+              </Card>
+            )}
+
+            {/* TAB 4: DOKUMEN TERHAPUS / TRASH (Revision 1) */}
+            {currentTab === "trash" && (
+              <Card>
+                <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border-default/60">
+                  <div>
+                    <CardTitle className="text-xl font-bold text-brown">
+                      Dokumen Terhapus (Tempat Sampah)
+                    </CardTitle>
+                    <CardDescription className="mt-1">
+                      Pusat pengelolaan dokumen yang telah dihapus sementara (soft delete) di seluruh modul sistem.
+                    </CardDescription>
+                  </div>
+                </CardHeader>
+
+                <CardContent className="pt-5 flex flex-col gap-5">
+                  {/* Kebijakan Retensi 90 Hari (Revision 1 Policy Presentation) */}
+                  <div className="p-4 rounded-xl bg-amber-50/70 border border-amber-200/80 text-xs text-text-primary flex flex-col sm:flex-row items-start gap-3.5 shadow-xs">
+                    <div className="w-9 h-9 rounded-lg bg-amber-100/90 border border-amber-300/70 flex items-center justify-center shrink-0 text-amber-900 mt-0.5">
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                      </svg>
+                    </div>
+                    <div className="flex-1 flex flex-col gap-1.5 leading-relaxed">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-amber-950 text-sm">
+                          Kebijakan Retensi Dokumen (90 Hari)
+                        </span>
+                        <span className="px-2 py-0.5 text-[11px] font-medium rounded-full bg-amber-200/60 text-amber-900 border border-amber-300">
+                          Soft Delete
+                        </span>
+                      </div>
+                      <p className="text-amber-900/90 text-xs">
+                        Dokumen yang dihapus masuk ke Tempat Sampah dan disembunyikan dari peredaran aktif tanpa menghapus berkas fisik, metadata, maupun indeks pencarian. Super Admin dapat memulihkan dokumen kembali ke modul asalnya selama masa retensi <strong>90 hari</strong>.
+                      </p>
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-amber-800/80 pt-1.5 border-t border-amber-200/60">
+                        <span>• <strong>Masa Pemulihan:</strong> 90 hari sejak tanggal penghapusan</span>
+                        <span>• <strong>Pasca-Retensi:</strong> Memenuhi syarat pembersihan permanen manual (tanpa auto-purge pada Revision 1)</span>
+                        <span>• <strong>Integritas:</strong> Berkas fisik dan riwayat tetap aman di server</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Search and stats bar */}
+                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+                    <form onSubmit={handleTrashSearchSubmit} className="flex items-center gap-2 w-full sm:w-96">
+                      <div className="flex-1">
+                        <TextField
+                          placeholder="Cari judul atau deskripsi..."
+                          value={trashSearchInput}
+                          onChange={(e) => setTrashSearchInput(e.target.value)}
+                          leftIcon={
+                            <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                            </svg>
+                          }
+                        />
+                      </div>
+                      <Button type="submit" variant="primary" size="md">
+                        Cari
+                      </Button>
+                      {trashSearchQuery && (
+                        <Button type="button" variant="outline" size="md" onClick={handleClearTrashSearch}>
+                          Reset
+                        </Button>
+                      )}
+                    </form>
+                    <div className="text-xs text-text-muted self-end sm:self-center">
+                      Menampilkan <strong className="text-text-primary">{trashDocuments.length}</strong> dari {trashPagination?.total_items || 0} dokumen terhapus
+                      {trashSearchQuery && (
+                        <span> untuk pencarian &ldquo;<strong>{trashSearchQuery}</strong>&rdquo;</span>
+                      )}
+                    </div>
+                  </div>
+
+                  {trashError && (
+                    <InlineAlert variant="error" className="my-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span>{trashError}</span>
+                        <Button variant="outline" size="sm" onClick={() => setTrashReloadKey((prev) => prev + 1)}>
+                          Coba Lagi
+                        </Button>
+                      </div>
+                    </InlineAlert>
+                  )}
+
+                  {isLoadingTrash ? (
+                    <div className="py-16 flex flex-col items-center justify-center gap-3">
+                      <div className="w-8 h-8 rounded-full border-4 border-brown border-t-transparent animate-spin" />
+                      <p className="text-sm text-text-muted">Memuat daftar dokumen terhapus...</p>
+                    </div>
+                  ) : trashDocuments.length === 0 ? (
+                    <EmptyState
+                      icon={
+                        <svg className="w-8 h-8 text-amber-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            strokeWidth="1.6"
+                            d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+                          />
+                        </svg>
+                      }
+                      title={trashSearchQuery ? "Dokumen Tidak Ditemukan" : "Tempat Sampah Bersih"}
+                      description={
+                        trashSearchQuery
+                          ? `Tidak ditemukan dokumen terhapus yang cocok dengan kata kunci "${trashSearchQuery}".`
+                          : "Tidak ada dokumen yang berada di tempat sampah saat ini. Seluruh dokumen sistem berstatus aktif."
+                      }
+                      action={
+                        trashSearchQuery ? (
+                          <Button variant="outline" size="sm" onClick={handleClearTrashSearch}>
+                            Bersihkan Pencarian
+                          </Button>
+                        ) : undefined
+                      }
+                    />
+                  ) : (
+                    <>
+                      <div className="overflow-x-auto border border-border-default/60 rounded-xl">
+                        <table className="w-full text-left text-sm text-text-primary">
+                          <thead className="bg-[#F8FBF0] text-xs uppercase font-semibold text-text-muted border-b border-border-default/60">
+                            <tr>
+                              <th className="py-3 px-4 w-12 text-center">#</th>
+                              <th className="py-3 px-4 min-w-[280px]">Dokumen</th>
+                              <th className="py-3 px-4 min-w-[160px]">Dihapus Oleh</th>
+                              <th className="py-3 px-4 min-w-[160px]">Waktu Dihapus</th>
+                              <th className="py-3 px-4 min-w-[180px]">Pengunggah Asal</th>
+                              <th className="py-3 px-4 w-32 text-center">Aksi</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-border-default/40">
+                            {trashDocuments.map((doc, idx) => {
+                              const rowNumber = (trashPage - 1) * 10 + idx + 1;
+                              return (
+                                <tr key={doc.document_id} className="hover:bg-canvas/50 transition-colors">
+                                  <td className="py-3.5 px-4 text-center font-medium text-text-muted text-xs">
+                                    {rowNumber}
+                                  </td>
+                                  <td className="py-3.5 px-4">
+                                    <div className="flex flex-col gap-1">
+                                      <div className="flex items-start gap-1.5">
+                                        <span className="shrink-0 mt-0.5 px-1.5 py-0.5 text-[10px] font-semibold rounded bg-red-50 text-red-700 border border-red-200">
+                                          Terhapus
+                                        </span>
+                                        <button
+                                          type="button"
+                                          onClick={() => setSelectedTrashDoc(doc)}
+                                          className="text-left font-semibold text-text-primary hover:text-brown transition-colors line-clamp-2 leading-snug"
+                                          title={doc.title}
+                                        >
+                                          {doc.title}
+                                        </button>
+                                      </div>
+                                      <span className="text-xs text-text-muted truncate max-w-xs pl-0.5" title={doc.file_name || undefined}>
+                                        {doc.source_type === "google_drive" ? "Google Drive" : `${doc.file_name || "Berkas"} (${formatFileSize(doc.file_size)})`}
+                                      </span>
+                                      <div className="flex flex-wrap items-center gap-1.5 mt-0.5 pl-0.5">
+                                        {getModuleBadge(doc.module)}
+                                        <span className="px-2 py-0.5 text-xs rounded-full bg-amber-50 text-amber-900 border border-amber-200">
+                                          {doc.category.category_name}
+                                        </span>
+                                      </div>
+                                    </div>
+                                  </td>
+                                  <td className="py-3.5 px-4">
+                                    <div className="flex flex-col">
+                                      <span className="font-medium text-text-primary">
+                                        {doc.deleter?.full_name || "Tidak Dikenal"}
+                                      </span>
+                                      <span className="text-xs text-text-muted">
+                                        Super Admin / Admin
+                                      </span>
+                                    </div>
+                                  </td>
+                                  <td className="py-3.5 px-4 text-text-muted text-xs">
+                                    <div className="flex flex-col">
+                                      <span className="font-medium text-text-primary">
+                                        {formatIndonesianDateTime(doc.deleted_at)}
+                                      </span>
+                                      <span className="text-[11px] text-text-muted">
+                                        Masa retensi 90 hari
+                                      </span>
+                                    </div>
+                                  </td>
+                                  <td className="py-3.5 px-4">
+                                    <div className="flex flex-col">
+                                      <span className="font-medium text-text-primary">
+                                        {doc.uploader.full_name}
+                                      </span>
+                                      <span className="text-xs text-text-muted">
+                                        {doc.uploader.division_name}
+                                      </span>
+                                    </div>
+                                  </td>
+                                  <td className="py-3.5 px-4 text-center">
+                                    <div className="flex items-center justify-center gap-1">
+                                      <button
+                                        type="button"
+                                        onClick={() => setSelectedTrashDoc(doc)}
+                                        title="Lihat Detail Dokumen"
+                                        aria-label={`Lihat detail dokumen ${doc.title}`}
+                                        className="p-1.5 text-gray-500 hover:text-brown hover:bg-amber-50 rounded-lg transition-colors focus:outline-hidden focus:ring-2 focus:ring-brown/20"
+                                      >
+                                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                          <path
+                                            strokeLinecap="round"
+                                            strokeLinejoin="round"
+                                            strokeWidth="1.8"
+                                            d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
+                                          />
+                                          <path
+                                            strokeLinecap="round"
+                                            strokeLinejoin="round"
+                                            strokeWidth="1.8"
+                                            d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"
+                                          />
+                                        </svg>
+                                      </button>
+
+                                      <button
+                                        type="button"
+                                        onClick={() => handleOpenRestoreConfirm(doc)}
+                                        title="Pulihkan Dokumen"
+                                        aria-label={`Pulihkan dokumen ${doc.title}`}
+                                        className="p-1.5 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg transition-colors focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20"
+                                      >
+                                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                          <path
+                                            strokeLinecap="round"
+                                            strokeLinejoin="round"
+                                            strokeWidth="1.8"
+                                            d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+                                          />
+                                        </svg>
+                                      </button>
+                                    </div>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+
+                      {/* Pagination */}
+                      {trashPagination && trashPagination.total_pages > 1 && (
+                        <div className="pt-2 flex justify-center">
+                          <Pagination
+                            page={trashPage}
+                            totalPages={trashPagination.total_pages}
+                            onPageChange={handleTrashPageChange}
+                          />
+                        </div>
+                      )}
+                    </>
                   )}
                 </CardContent>
               </Card>
@@ -1870,7 +2403,7 @@ export default function KelolaSistemPage() {
                     setEditRoleId(e.target.value);
                     if (editUserFormError) setEditUserFormError(null);
                   }}
-                  disabled={isUpdatingUser}
+                  disabled={isUpdatingUser || (editingUser ? user?.user_id === editingUser.user_id : false)}
                   options={roles.map((r) => ({
                     value: String(r.role_id),
                     label: r.role_name,
@@ -1882,7 +2415,7 @@ export default function KelolaSistemPage() {
             {editingUser && user?.user_id === editingUser.user_id && (
               <div className="p-3.5 bg-blue-50 border border-blue-200 rounded-xl text-xs text-blue-900 leading-relaxed text-left">
                 <strong className="block font-semibold mb-1">Catatan Akun Sendiri:</strong>
-                Anda sedang menyunting akun Anda sendiri. Peran Admin tidak dapat diubah menjadi Staff agar Anda tidak kehilangan hak akses administrator.
+                Anda sedang menyunting akun Anda sendiri. Peran Super Admin tidak dapat diubah agar ketersediaan hak akses administrasi sistem tetap terjaga.
               </div>
             )}
 
@@ -1951,8 +2484,8 @@ export default function KelolaSistemPage() {
 
             {statusTargetUser.is_active && user?.user_id === statusTargetUser.user_id && (
               <div className="p-3.5 bg-red-50 border border-red-200 rounded-xl text-xs text-red-800 leading-relaxed text-left">
-                <strong className="block font-semibold mb-1">Proteksi Akun Administrator:</strong>
-                Anda sedang masuk menggunakan akun ini. Sistem akan menolak permintaan penonaktifan akun sendiri demi menjaga ketersediaan akses administrator ke sistem.
+                <strong className="block font-semibold mb-1">Proteksi Akun Super Admin:</strong>
+                Anda sedang masuk menggunakan akun ini. Sistem menolak permintaan penonaktifan akun sendiri demi menjaga ketersediaan akses administrasi ke sistem.
               </div>
             )}
           </ConfirmDialog>
@@ -2048,6 +2581,217 @@ export default function KelolaSistemPage() {
             </div>
           </form>
         </Modal>
+
+        {/* ------------------------------------------------------------- */}
+        {/* MODAL: DETAIL DOKUMEN TERHAPUS (Revision 1 - Phase 4.3 Hardened) */}
+        {/* ------------------------------------------------------------- */}
+        <Modal
+          isOpen={!!selectedTrashDoc}
+          onClose={() => setSelectedTrashDoc(null)}
+          title="Detail Dokumen Terhapus"
+          description="Informasi lengkap dokumen yang saat ini berada dalam Tempat Sampah."
+          maxWidth="lg"
+          footer={
+            <div className="flex flex-col-reverse sm:flex-row items-center justify-between gap-2.5 w-full">
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full sm:w-auto"
+                onClick={() => setSelectedTrashDoc(null)}
+              >
+                Tutup
+              </Button>
+              {selectedTrashDoc && (
+                <Button
+                  type="button"
+                  variant="primary"
+                  className="w-full sm:w-auto"
+                  onClick={() => {
+                    handleOpenRestoreConfirm(selectedTrashDoc);
+                  }}
+                  leftIcon={
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth="2"
+                        d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+                      />
+                    </svg>
+                  }
+                >
+                  Pulihkan Dokumen
+                </Button>
+              )}
+            </div>
+          }
+        >
+          {selectedTrashDoc && (
+            <div className="flex flex-col gap-4 text-sm mt-1">
+              {/* Alert status soft-deleted */}
+              <div className="p-3.5 bg-red-50/80 border border-red-200 rounded-xl flex items-start gap-2.5 text-xs text-red-900 shadow-2xs">
+                <svg className="w-4 h-4 text-red-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                </svg>
+                <div className="flex flex-col gap-1 leading-relaxed">
+                  <span className="font-semibold text-red-950">Status: Dokumen Terhapus Sementara (Soft Deleted)</span>
+                  <span>
+                    Dihapus oleh <strong>{selectedTrashDoc.deleter?.full_name || "Tidak Dikenal"}</strong> pada{" "}
+                    <strong>{formatIndonesianDateTime(selectedTrashDoc.deleted_at)}</strong>.
+                  </span>
+                  <span className="text-red-800 text-[11px] pt-0.5">
+                    Dokumen ini tidak dapat diakses atau diunduh oleh staf sampai dipulihkan kembali oleh Super Admin ke status aktif.
+                  </span>
+                </div>
+              </div>
+
+              {/* Title & Description */}
+              <div>
+                <span className="text-xs font-medium text-text-muted block mb-1">Judul Dokumen</span>
+                <h4 className="text-base font-bold text-text-primary leading-snug">{selectedTrashDoc.title}</h4>
+              </div>
+
+              <div>
+                <span className="text-xs font-medium text-text-muted block mb-1">Deskripsi</span>
+                <p className="text-sm text-text-primary whitespace-pre-wrap bg-canvas p-3 rounded-lg border border-border-default/60 leading-relaxed">
+                  {selectedTrashDoc.description || "Tidak ada deskripsi."}
+                </p>
+              </div>
+
+              {/* Metadata Grid */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 bg-gray-50/60 rounded-xl border border-border-default/40 text-xs">
+                <div>
+                  <span className="text-text-muted block">Modul Sistem</span>
+                  <span className="font-semibold text-text-primary mt-0.5 block">
+                    {getModuleLabel(selectedTrashDoc.module)}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-text-muted block">Seksi / Sub-Modul</span>
+                  <span className="font-semibold text-text-primary mt-0.5 block">
+                    {selectedTrashDoc.section.section_name}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-text-muted block">Kategori</span>
+                  <span className="font-semibold text-text-primary mt-0.5 block">
+                    {selectedTrashDoc.category.category_name}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-text-muted block">Tahun Dokumen</span>
+                  <span className="font-semibold text-text-primary mt-0.5 block">
+                    {selectedTrashDoc.year}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-text-muted block">Berkas Fisik / Tautan</span>
+                  <span className="font-semibold text-text-primary mt-0.5 truncate block" title={selectedTrashDoc.file_name || selectedTrashDoc.external_url || undefined}>
+                    {selectedTrashDoc.source_type === "google_drive"
+                      ? (selectedTrashDoc.external_url || "Google Drive")
+                      : `${selectedTrashDoc.file_name || "Berkas"} (${formatFileSize(selectedTrashDoc.file_size)})`}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-text-muted block">Pengunggah Awal</span>
+                  <span className="font-semibold text-text-primary mt-0.5 block">
+                    {selectedTrashDoc.uploader.full_name} ({selectedTrashDoc.uploader.division_name})
+                  </span>
+                </div>
+                <div>
+                  <span className="text-text-muted block">Waktu Unggah</span>
+                  <span className="font-semibold text-text-primary mt-0.5 block">
+                    {formatIndonesianDateTime(selectedTrashDoc.created_at)}
+                  </span>
+                </div>
+                {selectedTrashDoc.references_link && (
+                  <div>
+                    <span className="text-text-muted block">Tautan Referensi</span>
+                    <a
+                      href={selectedTrashDoc.references_link}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-brown font-medium hover:underline truncate block"
+                    >
+                      {selectedTrashDoc.references_link}
+                    </a>
+                  </div>
+                )}
+              </div>
+
+              {/* Tags */}
+              {selectedTrashDoc.tags && selectedTrashDoc.tags.length > 0 && (
+                <div>
+                  <span className="text-xs font-medium text-text-muted block mb-1.5">Tag Dokumen</span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {selectedTrashDoc.tags.map((tag) => (
+                      <span
+                        key={tag.tag_id}
+                        className="px-2.5 py-1 text-xs rounded-lg bg-green-50 text-green-800 border border-green-200"
+                      >
+                        #{tag.tag_name}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Riwayat Dokumen (Document Audit Trail) */}
+              <div className="pt-3 border-t border-border-default/40">
+                <DocumentAuditTimeline documentId={selectedTrashDoc.document_id} />
+              </div>
+            </div>
+          )}
+        </Modal>
+
+        {/* ------------------------------------------------------------- */}
+        {/* CONFIRM DIALOG: RESTORE DOKUMEN (Revision 1 - Phase 4.3 Hardened) */}
+        {/* ------------------------------------------------------------- */}
+        <ConfirmDialog
+          isOpen={!!documentToRestore}
+          onClose={handleCloseRestoreConfirm}
+          onConfirm={handleExecuteRestore}
+          title="Konfirmasi Pemulihan Dokumen"
+          description="Apakah Anda yakin ingin memulihkan dokumen berikut dari Tempat Sampah ke status aktif?"
+          confirmText="Pulihkan Dokumen"
+          cancelText="Batal"
+          confirmVariant="primary"
+          isLoading={isRestoring}
+        >
+          <div className="flex flex-col gap-3 text-sm text-text-primary text-left">
+            {documentToRestore && (
+              <div className="p-3.5 bg-amber-50/70 border border-amber-200 rounded-xl flex flex-col gap-2">
+                <span className="font-semibold text-brown text-base">
+                  {documentToRestore.title}
+                </span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 text-xs text-text-muted">
+                  <div>Modul: <strong className="text-text-primary">{getModuleLabel(documentToRestore.module)}</strong></div>
+                  <div>Kategori: <strong className="text-text-primary">{documentToRestore.category.category_name}</strong></div>
+                  <div>Seksi: <strong className="text-text-primary">{documentToRestore.section.section_name}</strong></div>
+                  <div>Berkas: <strong className="text-text-primary truncate block" title={documentToRestore.file_name || documentToRestore.external_url || undefined}>{documentToRestore.source_type === "google_drive" ? "Google Drive" : (documentToRestore.file_name || "-")}</strong></div>
+                </div>
+                <div className="pt-1.5 border-t border-amber-200/60 text-xs text-text-muted">
+                  Dihapus oleh <strong className="text-text-primary">{documentToRestore.deleter?.full_name || "Tidak Dikenal"}</strong> pada {formatIndonesianDateTime(documentToRestore.deleted_at)}
+                </div>
+              </div>
+            )}
+
+            <div className="p-3 bg-blue-50/80 border border-blue-200 rounded-xl text-xs text-blue-900 leading-relaxed flex items-start gap-2 shadow-2xs">
+              <svg className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <div>
+                <strong>Konsekuensi Pemulihan:</strong> Dokumen akan dikembalikan ke status aktif pada modul asalnya, dapat diakses kembali oleh pengguna yang berwenang, dan langsung dapat dicari melalui pencarian sistem. Berkas fisik diverifikasi terlebih dahulu sebelum pemulihan selesai.
+              </div>
+            </div>
+
+            {restoreError && (
+              <InlineAlert variant="error" className="mt-1">
+                {restoreError}
+              </InlineAlert>
+            )}
+          </div>
+        </ConfirmDialog>
       </div>
     </ProtectedRoute>
   );

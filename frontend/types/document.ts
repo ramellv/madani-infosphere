@@ -78,19 +78,25 @@ export interface DocumentCategoryRef {
   category_name: string;
 }
 
+export type DocumentSourceType = "file" | "google_drive";
+
 export interface DocumentItem {
   document_id: number;
   title: string;
   description: string | null;
-  file_name: string;
-  file_type: string;
-  file_size: number;
+  source_type: DocumentSourceType;
+  external_url: string | null;
+  file_name: string | null;
+  file_type: string | null;
+  file_size: number | null;
   year: number;
   references_link: string | null;
   index_status: DocumentIndexStatus;
   module: DocumentModule;
   created_at: string;
   updated_at: string;
+  deleted_at?: string | null;
+  deleted_by?: number | null;
   section: DocumentSectionRef;
   category: DocumentCategoryRef;
   uploader: DocumentUploader;
@@ -126,8 +132,10 @@ export interface DocumentFilterParams {
 export interface DocumentUploadResponse {
   document_id: number;
   title: string;
-  file_name: string;
-  file_size: number;
+  source_type?: DocumentSourceType;
+  external_url?: string | null;
+  file_name?: string | null;
+  file_size?: number | null;
   index_status: DocumentIndexStatus;
   created_at: string;
 }
@@ -137,6 +145,7 @@ export interface DocumentUpdatePayload {
   description?: string | null;
   category_id?: number;
   year?: number;
+  external_url?: string | null;
   references_link?: string | null;
   tag_ids?: number[];
 }
@@ -149,6 +158,35 @@ export interface DocumentUpdateResponse {
 
 export interface DocumentDeleteResponse {
   document_id: number;
+  message: string;
+}
+
+export interface DocumentDeleter {
+  user_id: number;
+  full_name: string;
+}
+
+export interface TrashDocumentItem extends DocumentItem {
+  deleted_at: string;
+  deleted_by: number;
+  deleter: DocumentDeleter | null;
+}
+
+export interface TrashListResponse {
+  items: TrashDocumentItem[];
+  pagination: DocumentPagination;
+}
+
+export interface TrashFilterParams {
+  search?: string;
+  page?: number;
+  limit?: number;
+}
+
+export interface DocumentRestoreResponse {
+  document_id: number;
+  title: string;
+  restored: boolean;
   message: string;
 }
 
@@ -244,4 +282,41 @@ export interface RecentDocumentItem extends DocumentItem {
 
 export interface DashboardRecentDocumentsResponse {
   items: RecentDocumentItem[];
+  pagination: DocumentPagination;
+}
+
+export interface DocumentAuditTrailActor {
+  name: string | null;
+  email: string | null;
+  role: string | null;
+}
+
+export interface DocumentAuditTrailItem {
+  activity_log_id: number;
+  action:
+    | "DOCUMENT_UPLOADED"
+    | "DOCUMENT_DELETED"
+    | "DOCUMENT_RESTORED"
+    | "DOCUMENT_PHOTOS_ADDED"
+    | "DOCUMENT_PHOTO_DELETED";
+  document_id: number;
+  actor: DocumentAuditTrailActor;
+  description: string;
+  created_at: string;
+  metadata?: Record<string, unknown> | null;
+}
+
+export interface DocumentPhoto {
+  photo_id: number;
+  document_id: number;
+  file_name: string;
+  file_type: string;
+  file_size: number;
+  created_at: string;
+  url: string;
+}
+
+export interface DocumentPhotoDeleteResponse {
+  success: boolean;
+  photo_id: number;
 }

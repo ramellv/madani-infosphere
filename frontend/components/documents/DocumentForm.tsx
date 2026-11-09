@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef, useMemo } from "react";
+import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import {
   TextField,
@@ -9,6 +9,7 @@ import {
   InlineAlert,
   ConfirmDialog,
 } from "@/components/ui";
+import { DocumentPhotoUploader } from "./DocumentPhotoUploader";
 import {
   sectionApi,
   categoryApi,
@@ -26,6 +27,7 @@ import type {
   DocumentUpdateResponse,
   DocumentUpdatePayload,
   DocumentModule,
+  DocumentPhoto,
 } from "@/types";
 
 export interface DocumentFormProps {
@@ -58,10 +60,32 @@ export interface DocumentFormProps {
 const ALLOWED_EXTENSIONS = [".pdf", ".docx", ".csv", ".xlsx", ".pptx"];
 const MAX_FILE_SIZE_BYTES = 25 * 1024 * 1024; // 25 MB
 
-function formatFileSize(bytes: number): string {
+function formatFileSize(bytes: number | null | undefined): string {
+  if (bytes === null || bytes === undefined) return "-";
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function isValidGoogleDriveUrl(url: string): boolean {
+  if (!url) return false;
+  try {
+    const parsed = new URL(url.trim());
+    if (parsed.protocol !== "https:") return false;
+    const hostname = parsed.hostname.toLowerCase();
+    if (hostname !== "docs.google.com" && hostname !== "drive.google.com") return false;
+    const pathname = parsed.pathname;
+    const isDocs = hostname === "docs.google.com" && /^\/document\/d\/[a-zA-Z0-9_-]+/i.test(pathname);
+    const isSheets = hostname === "docs.google.com" && /^\/spreadsheets\/d\/[a-zA-Z0-9_-]+/i.test(pathname);
+    const isSlides = hostname === "docs.google.com" && /^\/presentation\/d\/[a-zA-Z0-9_-]+/i.test(pathname);
+    const isDrive = hostname === "drive.google.com" && (
+      /^\/file\/d\/[a-zA-Z0-9_-]+/i.test(pathname) ||
+      (pathname === "/open" && parsed.searchParams.has("id"))
+    );
+    return isDocs || isSheets || isSlides || isDrive;
+  } catch {
+    return false;
+  }
 }
 
 export function DocumentForm({
@@ -88,6 +112,12 @@ export function DocumentForm({
   const targetModule: DocumentModule = document?.module || module;
 
   // Form inputs
+  const [sourceType, setSourceType] = useState<"file" | "google_drive">(
+    document?.source_type || "file"
+  );
+  const [externalUrl, setExternalUrl] = useState<string>(
+    document?.external_url || ""
+  );
   const [title, setTitle] = useState(document?.title || "");
   const [description, setDescription] = useState(document?.description || "");
   const [sectionId, setSectionId] = useState<number | "">(() => {
@@ -130,6 +160,152 @@ export function DocumentForm({
   } | null>(null);
   const [isConfirmOverwriteOpen, setIsConfirmOverwriteOpen] = useState(false);
   const [pendingSummary, setPendingSummary] = useState<string | null>(null);
+
+  // Multi-Photo Attachment State
+  const [existingPhotos, setExistingPhotos] = useState<DocumentPhoto[]>([]);
+  const [isLoadingPhotos, setIsLoadingPhotos] = useState<boolean>(false);
+  const [photosLoadError, setPhotosLoadError] = useState<string | null>(null);
+  const [markedForDeletionPhotoIds, setMarkedForDeletionPhotoIds] = useState<number[]>([]);
+
+  const [stagedPhotos, setStagedPhotos] = useState<File[]>([]);
+  const [stagedPhotoPreviews, setStagedPhotoPreviews] = useState<string[]>([]);
+  const [photoUploaderError, setPhotoUploaderError] = useState<string | null>(null);
+
+  // Two-step Create & Partial Failure States
+  const [createdDocumentId, setCreatedDocumentId] = useState<number | null>(null);
+  const [partialSuccessInfo, setPartialSuccessInfo] = useState<{
+    documentId: number;
+    message: string;
+  } | null>(null);
+  const [photoEditPartialError, setPhotoEditPartialError] = useState<string | null>(null);
+  const mainDocumentResultRef = useRef<DocumentUploadResponse | null>(null);
+
+  // Staged previews ref for leak-free Object URL cleanup on unmount
+  const stagedPreviewsRef = useRef<string[]>([]);
+  stagedPreviewsRef.current = stagedPhotoPreviews;
+
+  useEffect(() => {
+    return () => {
+      stagedPreviewsRef.current.forEach((url) => URL.revokeObjectURL(url));
+    };
+  }, []);
+
+  // Load existing photos in Edit mode
+  const loadExistingPhotos = useCallback(async () => {
+    if (!isEdit || !document?.document_id) return;
+    try {
+      setIsLoadingPhotos(true);
+      setPhotosLoadError(null);
+      const photos = await documentApi.getDocumentPhotos(document.document_id);
+      setExistingPhotos(photos);
+    } catch (err) {
+      setPhotosLoadError(
+        err instanceof ApiClientError
+          ? err.message
+          : err instanceof Error
+          ? err.message
+          : "Gagal memuat foto lampiran yang tersimpan."
+      );
+    } finally {
+      setIsLoadingPhotos(false);
+    }
+  }, [isEdit, document?.document_id]);
+
+  useEffect(() => {
+    if (isEdit && document?.document_id) {
+      loadExistingPhotos();
+    }
+  }, [isEdit, document?.document_id, loadExistingPhotos]);
+
+  // Handlers for staged photos
+  const handleAddStagedPhotos = (newFiles: File[]) => {
+    setPhotoUploaderError(null);
+    const newPreviews = newFiles.map((f) => URL.createObjectURL(f));
+    setStagedPhotos((prev) => [...prev, ...newFiles]);
+    setStagedPhotoPreviews((prev) => [...prev, ...newPreviews]);
+  };
+
+  const handleRemoveStagedPhoto = (index: number) => {
+    setPhotoUploaderError(null);
+    if (stagedPhotoPreviews[index]) {
+      URL.revokeObjectURL(stagedPhotoPreviews[index]);
+    }
+    setStagedPhotos((prev) => prev.filter((_, i) => i !== index));
+    setStagedPhotoPreviews((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const handleToggleMarkDelete = (photoId: number) => {
+    setPhotoUploaderError(null);
+    setMarkedForDeletionPhotoIds((prev) =>
+      prev.includes(photoId)
+        ? prev.filter((id) => id !== photoId)
+        : [...prev, photoId]
+    );
+  };
+
+  // Create Mode: Retry uploading photos using already obtained documentId
+  const handleRetryUploadPhotosOnly = async () => {
+    if (!createdDocumentId || stagedPhotos.length === 0) return;
+    try {
+      setIsSubmitting(true);
+      setPhotoUploaderError(null);
+      await documentApi.uploadDocumentPhotos(createdDocumentId, stagedPhotos);
+      stagedPhotoPreviews.forEach((url) => URL.revokeObjectURL(url));
+      setStagedPhotos([]);
+      setStagedPhotoPreviews([]);
+      const targetDocId = createdDocumentId;
+      setCreatedDocumentId(null);
+      setPartialSuccessInfo(null);
+
+      const targetModule = module;
+      const basePath =
+        targetModule === "knowledge_center"
+          ? "/knowledge-center"
+          : targetModule === "sop"
+          ? "/sop"
+          : "/program";
+
+      if (onSuccess && mainDocumentResultRef.current) {
+        onSuccess(mainDocumentResultRef.current);
+      } else {
+        router.push(`${basePath}/dokumen/${targetDocId}?uploaded=true`);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Gagal mengunggah foto lampiran.";
+      setPartialSuccessInfo((prev) =>
+        prev
+          ? { ...prev, message: msg }
+          : { documentId: createdDocumentId, message: msg }
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  // Create Mode: Continue to document detail without photos
+  const handleContinueToDetailWithoutPhotos = () => {
+    if (!createdDocumentId) return;
+    const targetDocId = createdDocumentId;
+    stagedPhotoPreviews.forEach((url) => URL.revokeObjectURL(url));
+    setStagedPhotos([]);
+    setStagedPhotoPreviews([]);
+    setCreatedDocumentId(null);
+    setPartialSuccessInfo(null);
+
+    const targetModule = module;
+    const basePath =
+      targetModule === "knowledge_center"
+        ? "/knowledge-center"
+        : targetModule === "sop"
+        ? "/sop"
+        : "/program";
+
+    if (onSuccess && mainDocumentResultRef.current) {
+      onSuccess(mainDocumentResultRef.current);
+    } else {
+      router.push(`${basePath}/dokumen/${targetDocId}?uploaded=true`);
+    }
+  };
 
 
   // Load master data (sections, categories, tags)
@@ -373,8 +549,18 @@ export function DocumentForm({
   const validateForm = (): boolean => {
     const errors: Record<string, string> = {};
 
-    if (!isEdit && !file) {
-      errors.file = "Berkas dokumen wajib dipilih.";
+    if (sourceType === "file") {
+      if (!isEdit && !file) {
+        errors.file = "Berkas dokumen wajib dipilih.";
+      }
+    } else {
+      const trimmedUrl = externalUrl.trim();
+      if (!trimmedUrl) {
+        errors.external_url = "URL Google Drive wajib diisi.";
+      } else if (!isValidGoogleDriveUrl(trimmedUrl)) {
+        errors.external_url =
+          "Tautan harus berupa dokumen Google Docs (/document/d/...), Sheets (/spreadsheets/d/...), atau Slides (/presentation/d/...).";
+      }
     }
 
     const trimmedTitle = title.trim();
@@ -422,6 +608,14 @@ export function DocumentForm({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setServerError(null);
+    setPhotoEditPartialError(null);
+
+    // If we already have a createdDocumentId from a previous partial success,
+    // submitting the form re-attempts uploading the staged photos without recreating the document
+    if (!isEdit && createdDocumentId && stagedPhotos.length > 0) {
+      await handleRetryUploadPhotosOnly();
+      return;
+    }
 
     if (!validateForm()) {
       return;
@@ -431,7 +625,8 @@ export function DocumentForm({
       setIsSubmitting(true);
 
       if (isEdit && document) {
-        // Edit mode (PATCH /api/documents/:id)
+        // --- EDIT MODE ---
+        // 1. Update metadata
         const payload: DocumentUpdatePayload = {
           title: title.trim(),
           category_id: Number(categoryId),
@@ -441,48 +636,161 @@ export function DocumentForm({
           tag_ids: selectedTagIds,
         };
 
+        if (document.source_type === "google_drive") {
+          payload.external_url = externalUrl.trim();
+        }
+
         const result = await documentApi.updateDocument(
           document.document_id,
           payload
         );
 
-        const targetModule = document?.module || module;
-        const basePath =
-          targetModule === "knowledge_center"
-            ? "/knowledge-center"
-            : targetModule === "sop"
-            ? "/sop"
-            : "/program";
+        // 2. Sequential DELETE for marked photos
+        const failedDeleteIds: number[] = [];
+        const successfulDeleteIds: number[] = [];
+        let deleteErrorMessage: string | null = null;
 
-        if (onSuccess) {
-          onSuccess(result);
+        for (const photoId of markedForDeletionPhotoIds) {
+          try {
+            await documentApi.deleteDocumentPhoto(document.document_id, photoId);
+            successfulDeleteIds.push(photoId);
+          } catch (delErr) {
+            failedDeleteIds.push(photoId);
+            deleteErrorMessage =
+              delErr instanceof Error ? delErr.message : "Gagal menghapus sebagian foto lampiran.";
+          }
+        }
+
+        // Update state with confirmed deletions
+        if (successfulDeleteIds.length > 0) {
+          setExistingPhotos((prev) =>
+            prev.filter((p) => !successfulDeleteIds.includes(p.photo_id))
+          );
+          setMarkedForDeletionPhotoIds(failedDeleteIds);
+        }
+
+        // 3. Upload staged photos (if any)
+        let uploadErrorMessage: string | null = null;
+        if (stagedPhotos.length > 0) {
+          try {
+            const newUploadedPhotos = await documentApi.uploadDocumentPhotos(
+              document.document_id,
+              stagedPhotos
+            );
+            // Clear staged photos
+            stagedPhotoPreviews.forEach((url) => URL.revokeObjectURL(url));
+            setStagedPhotos([]);
+            setStagedPhotoPreviews([]);
+            setExistingPhotos((prev) => [...prev, ...newUploadedPhotos]);
+          } catch (upErr) {
+            uploadErrorMessage =
+              upErr instanceof Error ? upErr.message : "Gagal mengunggah foto baru.";
+            // Ambiguous network response / failure reconciliation:
+            // Fetch fresh photos from server to sync true state
+            try {
+              const freshPhotos = await documentApi.getDocumentPhotos(document.document_id);
+              setExistingPhotos(freshPhotos);
+            } catch {
+              // keep current
+            }
+          }
+        }
+
+        // 4. Completion check
+        if (failedDeleteIds.length === 0 && !uploadErrorMessage) {
+          // All operations succeeded!
+          const targetModule = document?.module || module;
+          const basePath =
+            targetModule === "knowledge_center"
+              ? "/knowledge-center"
+              : targetModule === "sop"
+              ? "/sop"
+              : "/program";
+
+          if (onSuccess) {
+            onSuccess(result);
+          } else {
+            router.push(`${basePath}/dokumen/${document.document_id}?updated=true`);
+          }
         } else {
-          router.push(`${basePath}/dokumen/${document.document_id}?updated=true`);
+          // Partial failure in Edit mode: DO NOT REDIRECT!
+          const errDetails: string[] = [];
+          if (failedDeleteIds.length > 0) {
+            errDetails.push(
+              `Gagal menghapus ${failedDeleteIds.length} foto (${deleteErrorMessage || "kendala server"}).`
+            );
+          }
+          if (uploadErrorMessage) {
+            errDetails.push(`Gagal mengunggah foto baru (${uploadErrorMessage}).`);
+          }
+          setPhotoEditPartialError(
+            `Perubahan informasi dokumen berhasil disimpan, namun terdapat kendala pada foto lampiran: ${errDetails.join(
+              " "
+            )} Silakan periksa daftar foto dan coba simpan kembali.`
+          );
         }
       } else {
-        // Upload mode (POST /api/documents)
-        const formData = new FormData();
-        formData.append("file", file!);
-        formData.append("title", title.trim());
-        formData.append("section_id", String(sectionId));
-        formData.append("category_id", String(categoryId));
-        formData.append("year", String(year));
-        formData.append("module", module);
+        // --- UPLOAD / CREATE MODE ---
+        let targetDocId = createdDocumentId;
+        let uploadRes: DocumentUploadResponse | null = mainDocumentResultRef.current;
 
-        if (description.trim()) {
-          formData.append("description", description.trim());
-        }
-        if (referencesLink.trim()) {
-          formData.append("references_link", referencesLink.trim());
-        }
-        if (selectedTagIds.length > 0) {
-          formData.append("tag_ids", JSON.stringify(selectedTagIds));
+        // Step 1: Create main document if not already created
+        if (!targetDocId) {
+          const formData = new FormData();
+          formData.append("source_type", sourceType);
+
+          if (sourceType === "file") {
+            formData.append("file", file!);
+          } else {
+            formData.append("external_url", externalUrl.trim());
+          }
+
+          formData.append("title", title.trim());
+          formData.append("section_id", String(sectionId));
+          formData.append("category_id", String(categoryId));
+          formData.append("year", String(year));
+          formData.append("module", module);
+
+          if (description.trim()) {
+            formData.append("description", description.trim());
+          }
+          if (referencesLink.trim()) {
+            formData.append("references_link", referencesLink.trim());
+          }
+          if (selectedTagIds.length > 0) {
+            formData.append("tag_ids", JSON.stringify(selectedTagIds));
+          }
+
+          uploadRes = await documentApi.uploadDocument(formData);
+          targetDocId = uploadRes.document_id;
+          setCreatedDocumentId(uploadRes.document_id);
+          mainDocumentResultRef.current = uploadRes;
         }
 
-        const result = await documentApi.uploadDocument(formData);
+        // Step 2: Upload staged photos if any
+        if (stagedPhotos.length > 0 && targetDocId) {
+          try {
+            await documentApi.uploadDocumentPhotos(targetDocId, stagedPhotos);
+            stagedPhotoPreviews.forEach((url) => URL.revokeObjectURL(url));
+            setStagedPhotos([]);
+            setStagedPhotoPreviews([]);
+            setCreatedDocumentId(null);
+            setPartialSuccessInfo(null);
+          } catch (photoErr) {
+            // Main document succeeded, but photo upload failed!
+            const photoErrMsg =
+              photoErr instanceof Error ? photoErr.message : "Gagal mengunggah foto lampiran.";
+            setPartialSuccessInfo({
+              documentId: targetDocId,
+              message: photoErrMsg,
+            });
+            return; // STOP! Keep form open with retry / continue buttons
+          }
+        }
 
-        if (onSuccess) {
-          onSuccess(result);
+        // Step 3: Success navigation
+        if (onSuccess && uploadRes) {
+          onSuccess(uploadRes);
         } else {
           const basePath =
             module === "knowledge_center"
@@ -559,119 +867,330 @@ export function DocumentForm({
         </InlineAlert>
       )}
 
-      {/* 1. Berkas Dokumen */}
-      {!isEdit ? (
-        <div className="flex flex-col gap-2">
-          <label className="text-sm font-semibold text-text-primary">
-            File Dokumen <span className="text-red-500">*</span>
-          </label>
+      {/* Partial Success in Create Mode Banner */}
+      {partialSuccessInfo && (
+        <div className="p-5 rounded-2xl bg-amber-50 border border-amber-300 flex flex-col gap-3 shadow-xs">
+          <div className="flex items-start gap-3">
+            <div className="w-8 h-8 rounded-full bg-amber-200 text-amber-800 flex items-center justify-center shrink-0">
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth="2"
+                  d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
+                />
+              </svg>
+            </div>
+            <div className="min-w-0">
+              <h4 className="text-sm font-bold text-amber-900">
+                Dokumen Berhasil Dibuat, Foto Belum Berhasil Diunggah
+              </h4>
+              <p className="text-xs text-amber-800 mt-1 leading-relaxed">
+                Dokumen utama Anda telah berhasil tersimpan dengan ID{" "}
+                <span className="font-semibold">#{partialSuccessInfo.documentId}</span>. Namun, terjadi
+                kendala saat mengunggah foto lampiran:{" "}
+                <span className="font-medium">{partialSuccessInfo.message}</span>. Anda dapat mencoba
+                mengunggah foto kembali atau melanjutkan ke dokumen tanpa foto.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-3 self-end pt-1 flex-wrap">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isSubmitting}
+              onClick={handleContinueToDetailWithoutPhotos}
+            >
+              Lanjutkan ke Dokumen
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              disabled={isSubmitting}
+              onClick={handleRetryUploadPhotosOnly}
+            >
+              {isSubmitting ? "Mengunggah Foto..." : "Coba Unggah Foto Lagi"}
+            </Button>
+          </div>
+        </div>
+      )}
 
-          {file ? (
-            /* Selected File Card */
-            <div className="flex items-center justify-between p-4 rounded-xl border border-[#DCE8CC] bg-[#F4F8EC] transition-all">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-lg bg-[#EAF3DC] text-[#366B14] flex items-center justify-center shrink-0">
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      {/* Partial Failure in Edit Mode Banner */}
+      {photoEditPartialError && (
+        <InlineAlert
+          variant="warning"
+          title="Perhatian: Kendala Foto Lampiran"
+          onClose={() => setPhotoEditPartialError(null)}
+        >
+          {photoEditPartialError}
+        </InlineAlert>
+      )}
+
+      {/* 1. Sumber Dokumen & Input Berkas */}
+      {!isEdit ? (
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1.5">
+            <label className="text-sm font-semibold text-text-primary">
+              Sumber Dokumen <span className="text-red-500">*</span>
+            </label>
+            <div className="grid grid-cols-2 gap-2 p-1 bg-gray-100 rounded-xl">
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => {
+                  setSourceType("file");
+                  setFieldErrors((prev) => {
+                    const copy = { ...prev };
+                    delete copy.external_url;
+                    return copy;
+                  });
+                }}
+                className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-xs font-semibold transition-all ${
+                  sourceType === "file"
+                    ? "bg-white text-brown shadow-xs"
+                    : "text-text-muted hover:text-text-primary"
+                }`}
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                </svg>
+                File Lokal (Unggah Berkas)
+              </button>
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => {
+                  setSourceType("google_drive");
+                  setFieldErrors((prev) => {
+                    const copy = { ...prev };
+                    delete copy.file;
+                    return copy;
+                  });
+                }}
+                className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-xs font-semibold transition-all ${
+                  sourceType === "google_drive"
+                    ? "bg-white text-brown shadow-xs"
+                    : "text-text-muted hover:text-text-primary"
+                }`}
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                </svg>
+                Google Drive (Docs / Sheets / Slides)
+              </button>
+            </div>
+          </div>
+
+          {sourceType === "google_drive" ? (
+            <div>
+              <TextField
+                id="doc-form-external-url"
+                label="URL Google Drive (Docs / Sheets / Slides)"
+                required
+                placeholder="https://docs.google.com/document/d/... atau https://drive.google.com/file/d/..."
+                value={externalUrl}
+                onChange={(e) => {
+                  setExternalUrl(e.target.value);
+                  if (fieldErrors.external_url) {
+                    setFieldErrors((prev) => {
+                      const copy = { ...prev };
+                      delete copy.external_url;
+                      return copy;
+                    });
+                  }
+                }}
+                errorMessage={fieldErrors.external_url}
+                helperText="Mendukung tautan resmi Google Docs (/document/d/...), Google Sheets (/spreadsheets/d/...), atau Google Slides (/presentation/d/...)."
+              />
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2">
+              <label className="text-sm font-semibold text-text-primary">
+                File Dokumen <span className="text-red-500">*</span>
+              </label>
+
+              {file ? (
+                /* Selected File Card */
+                <div className="flex items-center justify-between p-4 rounded-xl border border-[#DCE8CC] bg-[#F4F8EC] transition-all">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-lg bg-[#EAF3DC] text-[#366B14] flex items-center justify-center shrink-0">
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.5L19 7.5V19a2 2 0 01-2 2z" />
+                      </svg>
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-text-primary truncate">{file.name}</p>
+                      <p className="text-xs text-text-muted">{formatFileSize(file.size)}</p>
+                    </div>
+                  </div>
+
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setFile(null);
+                      if (fileInputRef.current) fileInputRef.current.value = "";
+                    }}
+                    className="text-xs text-red-600 hover:text-red-700 hover:bg-red-50"
+                  >
+                    Ganti File
+                  </Button>
+                </div>
+              ) : (
+                /* Dropzone matching Mockup */
+                <div
+                  onDragOver={handleDragOver}
+                  onDragLeave={handleDragLeave}
+                  onDrop={handleDrop}
+                  onClick={() => fileInputRef.current?.click()}
+                  className={`border-2 border-dashed rounded-xl p-8 sm:p-10 text-center cursor-pointer transition-colors ${
+                    isDragging
+                      ? "border-[#366B14] bg-[#EAF3DC]/40"
+                      : "border-gray-300 hover:border-[#366B14]/70 hover:bg-gray-50/60"
+                  } ${fieldErrors.file ? "border-red-400 bg-red-50/20" : ""}`}
+                  tabIndex={0}
+                  role="button"
+                  aria-label="Tarik dan lepas file di sini, atau klik untuk memilih"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      fileInputRef.current?.click();
+                    }
+                  }}
+                >
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".pdf,.docx,.xlsx,.pptx,.csv"
+                    onChange={handleFileChange}
+                    className="hidden"
+                  />
+
+                  <div className="w-12 h-12 rounded-full bg-[#EAF3DC] text-[#366B14] flex items-center justify-center mx-auto mb-3">
+                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                    </svg>
+                  </div>
+
+                  <p className="text-sm font-semibold text-text-primary">
+                    Tarik dan lepas file di sini, atau klik untuk memilih
+                  </p>
+                  <p className="text-xs text-text-muted mt-1">
+                    Mendukung PDF, DOCX, XLSX, PPTX, CSV (Maks 25MB)
+                  </p>
+                </div>
+              )}
+
+              {fieldErrors.file && (
+                <p className="text-xs text-red-600 mt-1 font-medium">{fieldErrors.file}</p>
+              )}
+            </div>
+          )}
+        </div>
+      ) : (
+        /* Edit Mode: Current File or Google Drive Info Banner */
+        document?.source_type === "google_drive" ? (
+          <div className="flex flex-col gap-3 p-4 rounded-xl border border-blue-200 bg-blue-50/50">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center shrink-0">
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                  </svg>
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-text-primary truncate">
+                    Dokumen Google Drive
+                  </p>
+                  <p className="text-xs text-text-muted truncate">
+                    {document.external_url}
+                  </p>
+                </div>
+              </div>
+
+              <a
+                href={document.external_url || "#"}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs font-semibold text-blue-700 hover:text-blue-900 underline shrink-0 inline-flex items-center gap-1"
+              >
+                Buka Tautan ↗
+              </a>
+            </div>
+
+            <TextField
+              id="doc-form-edit-external-url"
+              label="Perbarui URL Google Drive"
+              type="url"
+              required
+              value={externalUrl}
+              onChange={(e) => {
+                setExternalUrl(e.target.value);
+                if (fieldErrors.external_url) {
+                  setFieldErrors((prev) => {
+                    const copy = { ...prev };
+                    delete copy.external_url;
+                    return copy;
+                  });
+                }
+              }}
+              errorMessage={fieldErrors.external_url}
+              helperText="Mendukung tautan resmi Google Docs, Google Sheets, atau Google Slides."
+            />
+          </div>
+        ) : (
+          <div className="flex flex-col gap-1.5 p-4 rounded-xl border border-border-default/80 bg-gray-50/70">
+            <label className="text-xs font-semibold text-text-muted uppercase tracking-wider">
+              Berkas Dokumen
+            </label>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-lg bg-[#EAF3DC] text-[#366B14] flex items-center justify-center shrink-0">
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.5L19 7.5V19a2 2 0 01-2 2z" />
                   </svg>
                 </div>
                 <div className="min-w-0">
-                  <p className="text-sm font-semibold text-text-primary truncate">{file.name}</p>
-                  <p className="text-xs text-text-muted">{formatFileSize(file.size)}</p>
+                  <p className="text-sm font-semibold text-text-primary truncate">
+                    {document?.file_name}
+                  </p>
+                  <p className="text-xs text-text-muted">
+                    {document ? `${formatFileSize(document.file_size)} • Berkas lokal` : ""}
+                  </p>
                 </div>
               </div>
 
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setFile(null);
-                  if (fileInputRef.current) fileInputRef.current.value = "";
-                }}
-                className="text-xs text-red-600 hover:text-red-700 hover:bg-red-50"
-              >
-                Ganti File
-              </Button>
+              <span className="text-xs text-text-muted italic bg-white px-2.5 py-1 rounded-md border border-border-default/60">
+                Berkas dokumen dipertahankan
+              </span>
             </div>
-          ) : (
-            /* Dropzone matching Mockup */
-            <div
-              onDragOver={handleDragOver}
-              onDragLeave={handleDragLeave}
-              onDrop={handleDrop}
-              onClick={() => fileInputRef.current?.click()}
-              className={`border-2 border-dashed rounded-xl p-8 sm:p-10 text-center cursor-pointer transition-colors ${
-                isDragging
-                  ? "border-[#366B14] bg-[#EAF3DC]/40"
-                  : "border-gray-300 hover:border-[#366B14]/70 hover:bg-gray-50/60"
-              } ${fieldErrors.file ? "border-red-400 bg-red-50/20" : ""}`}
-              tabIndex={0}
-              role="button"
-              aria-label="Tarik dan lepas file di sini, atau klik untuk memilih"
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  fileInputRef.current?.click();
-                }
-              }}
-            >
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".pdf,.docx,.xlsx,.pptx,.csv"
-                onChange={handleFileChange}
-                className="hidden"
-              />
-
-              <div className="w-12 h-12 rounded-full bg-[#EAF3DC] text-[#366B14] flex items-center justify-center mx-auto mb-3">
-                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
-                </svg>
-              </div>
-
-              <p className="text-sm font-semibold text-text-primary">
-                Tarik dan lepas file di sini, atau klik untuk memilih
-              </p>
-              <p className="text-xs text-text-muted mt-1">
-                Mendukung PDF, DOCX, XLSX, PPTX, CSV (Maks 25MB)
-              </p>
-            </div>
-          )}
-
-          {fieldErrors.file && (
-            <p className="text-xs text-red-600 mt-1 font-medium">{fieldErrors.file}</p>
-          )}
-        </div>
-      ) : (
-        /* Edit Mode: Current File Info Banner */
-        <div className="flex flex-col gap-1.5 p-4 rounded-xl border border-border-default/80 bg-gray-50/70">
-          <label className="text-xs font-semibold text-text-muted uppercase tracking-wider">
-            Berkas Dokumen
-          </label>
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-lg bg-[#EAF3DC] text-[#366B14] flex items-center justify-center shrink-0">
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.5L19 7.5V19a2 2 0 01-2 2z" />
-                </svg>
-              </div>
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-text-primary truncate">
-                  {document?.file_name}
-                </p>
-                <p className="text-xs text-text-muted">
-                  {document ? formatFileSize(document.file_size) : ""}
-                </p>
-              </div>
-            </div>
-
-            <span className="text-xs text-text-muted italic bg-white px-2.5 py-1 rounded-md border border-border-default/60">
-              Berkas dokumen dipertahankan
-            </span>
           </div>
-        </div>
+        )
       )}
+
+      {/* 1.5. Foto Lampiran (Multi-Photo Attachment) */}
+      <div className="pt-2 border-t border-border-default/60">
+        <DocumentPhotoUploader
+          documentId={document?.document_id}
+          isEdit={isEdit}
+          existingPhotos={existingPhotos}
+          isLoadingExisting={isLoadingPhotos}
+          existingLoadError={photosLoadError}
+          onRetryLoadExisting={loadExistingPhotos}
+          markedForDeletionIds={markedForDeletionPhotoIds}
+          onToggleMarkDelete={handleToggleMarkDelete}
+          stagedPhotos={stagedPhotos}
+          stagedPreviews={stagedPhotoPreviews}
+          onAddStagedPhotos={handleAddStagedPhotos}
+          onRemoveStagedPhoto={handleRemoveStagedPhoto}
+          disabled={isSubmitting}
+          error={photoUploaderError}
+          onClearError={() => setPhotoUploaderError(null)}
+        />
+      </div>
 
       {/* 2. Judul Dokumen */}
       <div>
@@ -758,10 +1277,10 @@ export function DocumentForm({
                 ? "Bagian SOP"
                 : "Program"}
             </label>
-            {initialSectionId && sections.some((s) => s.section_id === initialSectionId) && (
+            {(isEdit || document || initialSectionId) && (
               <span
                 className="inline-flex items-center gap-1 text-[11px] font-medium text-gray-600 bg-gray-100 border border-gray-200/80 px-2 py-0.5 rounded-md select-none"
-                title="Terkunci sesuai section aktif"
+                title={isEdit ? "Bagian dokumen bersifat tetap" : "Terkunci sesuai bagian aktif"}
               >
                 <svg
                   className="w-3 h-3 text-gray-500"
@@ -782,7 +1301,7 @@ export function DocumentForm({
             )}
           </div>
 
-          {initialSectionId && sections.some((s) => s.section_id === initialSectionId) ? (
+          {(isEdit || document || initialSectionId) ? (
             <div
               id="doc-form-section"
               className="w-full min-h-[42px] flex items-center justify-between px-3.5 py-2.5 rounded-lg border border-border-default/80 bg-gray-100/90 text-sm font-medium text-text-primary cursor-not-allowed select-none transition-colors"
@@ -791,15 +1310,18 @@ export function DocumentForm({
               <div className="flex items-center gap-2 truncate">
                 <span className="w-2 h-2 rounded-full bg-primary shrink-0" aria-hidden="true" />
                 <span className="truncate">
-                  {selectedSection
-                    ? selectedSection.section_name
-                    : isLoadingMaster
-                    ? "Memuat data bagian..."
-                    : targetModule === "knowledge_center"
-                    ? "Kategori Terpilih"
-                    : targetModule === "sop"
-                    ? "Bagian Terpilih"
-                    : "Program Terpilih"}
+                  {document?.section?.section_name ||
+                    selectedSection?.section_name ||
+                    (initialSectionId
+                      ? sections.find((s) => s.section_id === initialSectionId)?.section_name
+                      : null) ||
+                    (isLoadingMaster
+                      ? "Memuat data bagian..."
+                      : targetModule === "knowledge_center"
+                      ? "Kategori Terpilih"
+                      : targetModule === "sop"
+                      ? "Bagian Terpilih"
+                      : "Program Terpilih")}
                 </span>
               </div>
               <svg
@@ -843,7 +1365,9 @@ export function DocumentForm({
           )}
 
           <p className="text-xs text-text-muted italic">
-            {targetModule === "knowledge_center"
+            {isEdit
+              ? "Bagian dokumen bersifat tetap dan tidak dapat dipindahkan setelah dibuat."
+              : targetModule === "knowledge_center"
               ? "Dokumen akan otomatis diunggah ke kategori ini."
               : targetModule === "sop"
               ? "Dokumen akan otomatis diunggah ke bagian SOP ini."
@@ -1039,9 +1563,13 @@ export function DocumentForm({
           {isSubmitting
             ? isEdit
               ? "Menyimpan..."
+              : partialSuccessInfo
+              ? "Mengunggah Foto..."
               : "Mengunggah..."
             : isEdit
             ? "Simpan Perubahan"
+            : partialSuccessInfo
+            ? "Coba Unggah Foto Lagi"
             : "Unggah Dokumen"}
         </Button>
       </div>

@@ -11,6 +11,7 @@ const cors = require('cors');
 const env = require('./config/env');
 const healthRoutes = require('./routes/health.routes');
 const authRoutes = require('./routes/auth.routes');
+const accountRoutes = require('./routes/account.routes');
 const sectionRoutes = require('./routes/section.routes');
 const categoryRoutes = require('./routes/category.routes');
 const tagRoutes = require('./routes/tag.routes');
@@ -21,11 +22,13 @@ const divisionRoutes = require('./routes/division.routes');
 const roleRoutes = require('./routes/role.routes');
 const userRoutes = require('./routes/user.routes');
 const weeklyMeetingRoutes = require('./routes/weekly-meeting.routes');
+const activityLogRoutes = require('./routes/activity-log.routes');
 const cookieParser = require('./middleware/cookieParser');
 const notFound = require('./middleware/notFound');
 const { errorHandler } = require('./middleware/errorHandler');
 
 const app = express();
+app.set('trust proxy', 1);
 
 // Global middleware
 const rawOrigins = env.corsOrigin
@@ -48,6 +51,7 @@ app.use(cookieParser);
 // Mount routes
 app.use('/api', healthRoutes);
 app.use('/api/auth', authRoutes);
+app.use('/api/account', accountRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/sections', sectionRoutes);
 app.use('/api/categories', categoryRoutes);
@@ -58,6 +62,7 @@ app.use('/api/divisions', divisionRoutes);
 app.use('/api/roles', roleRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/weekly-meetings', weeklyMeetingRoutes);
+app.use('/api/activity-logs', activityLogRoutes);
 
 
 // 404 handler for unknown routes (AC-0.4)
