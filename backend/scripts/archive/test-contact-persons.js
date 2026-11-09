@@ -5,10 +5,15 @@
  * Automated integration test suite for GET /api/contact-persons (Module 4B Backend).
  */
 
+// Force test environment mode before any module loading
+process.env.NODE_ENV = 'test';
+
 const http = require('http');
 const app = require('../src/app');
+const pool = require('../src/db/pool');
 const { signAccessToken } = require('../src/utils/tokens');
 const { ROLE_ID } = require('../src/constants/roles');
+const { assertTestDatabaseIsolated } = require('../src/utils/testGuard');
 
 let server;
 let baseUrl;
@@ -45,6 +50,9 @@ async function run() {
   console.log('===============================================================');
   console.log('RUNNING CONTACT PERSONS ENDPOINT TEST SUITE');
   console.log('===============================================================\n');
+
+  // 0. Preflight safety guard: enforce test isolation before any server or DB access
+  await assertTestDatabaseIsolated(pool);
 
   // Start temporary test server
   await new Promise((resolve) => {
@@ -185,7 +193,8 @@ async function run() {
       `DELETE /api/contact-persons/1 is NOT implemented (status ${deleteRes.status})`
     );
   } finally {
-    server.close();
+    if (server) server.close();
+    await pool.end().catch(() => {});
   }
 
   console.log('\n===============================================================');
@@ -195,8 +204,9 @@ async function run() {
   process.exit(testsFailed === 0 ? 0 : 1);
 }
 
-run().catch((err) => {
+run().catch(async (err) => {
   console.error('Fatal test error:', err);
   if (server) server.close();
+  await pool.end().catch(() => {});
   process.exit(1);
 });

@@ -8,17 +8,18 @@ SERVICE_DIR = Path(__file__).resolve().parent
 if str(SERVICE_DIR) not in sys.path:
     sys.path.insert(0, str(SERVICE_DIR))
 
-# Force isolated test environment
-os.environ["ENVIRONMENT"] = "test"
-os.environ["DB_NAME"] = "madani_infosphere_test"
+# Default to isolated test environment when not explicitly provided by caller
+os.environ.setdefault("ENVIRONMENT", "test")
+os.environ.setdefault("DB_NAME", "madani_infosphere_revision2_test")
 
-from tests.test_guard import assert_test_database_isolated, REQUIRED_TEST_DB
+from app.utils.safety import REQUIRED_TEST_DB
 
 
 UNIT_TEST_MODULES = [
     "tests.test_preprocessor",
     "tests.test_extractor",
     "tests.test_safety_guard",
+    "tests.test_summarizer",
 ]
 
 DB_TEST_MODULES = [
@@ -27,6 +28,22 @@ DB_TEST_MODULES = [
     "tests.test_api",
     "tests.test_searcher",
 ]
+
+
+def _verify_database_safety_guard():
+    """
+    Runs database isolation preflight check before any DB test suite can execute.
+    Fails closed (exits with status 1) if validation fails.
+    """
+    print("\n[SAFETY GUARD] Verifying database isolation before running database suites...")
+    try:
+        from app.utils.safety import assert_test_database_isolated
+        assert_test_database_isolated()
+        print(f"[SAFETY GUARD] PASSED: Verified connection to isolated '{REQUIRED_TEST_DB}'.")
+    except Exception as err:
+        print(f"\n[SAFETY GUARD ERROR] {err}")
+        print("\n[ACTION REQUIRED] Ensure isolated test database configuration is valid before running DB suites.")
+        sys.exit(1)
 
 
 def run_suites(module_names, suite_title="TEST SUITE"):
@@ -60,21 +77,13 @@ def main():
         success = run_suites(UNIT_TEST_MODULES, "UNIT TESTS (In-Memory & Safe File I/O)")
         sys.exit(0 if success else 1)
 
-    # For DB tests or 'all', verify the safety guard first
-    print("\n[SAFETY GUARD] Verifying database isolation before running database suites...")
-    try:
-        assert_test_database_isolated()
-        print(f"[SAFETY GUARD] PASSED: Verified connection to isolated '{REQUIRED_TEST_DB}'.")
-    except Exception as err:
-        print(f"\n[SAFETY GUARD ERROR] {err}")
-        print("\n[ACTION REQUIRED] Run 'python scripts/init_test_db.py' to initialize the test database first.")
-        sys.exit(1)
-
     if target == "db":
-        success = run_suites(DB_TEST_MODULES, "DATABASE INTEGRATION TESTS (Isolated madani_infosphere_test)")
+        _verify_database_safety_guard()
+        success = run_suites(DB_TEST_MODULES, f"DATABASE INTEGRATION TESTS (Isolated {REQUIRED_TEST_DB})")
         sys.exit(0 if success else 1)
 
     if target == "all":
+        _verify_database_safety_guard()
         unit_success = run_suites(UNIT_TEST_MODULES, "PHASE 1: UNIT TESTS")
         if not unit_success:
             print("\n[ERROR] Unit tests failed. Aborting database tests.")
@@ -83,7 +92,7 @@ def main():
         db_success = run_suites(DB_TEST_MODULES, "PHASE 2: DATABASE INTEGRATION TESTS")
         sys.exit(0 if db_success else 1)
 
-    # Single file target
+    # Single file / module target
     if target.endswith(".py"):
         target_mod = "tests." + Path(target).stem
     elif target.startswith("tests."):
@@ -91,12 +100,20 @@ def main():
     else:
         target_mod = f"tests.{target}"
 
-    is_db_test = target_mod in DB_TEST_MODULES
-    if is_db_test:
-        assert_test_database_isolated()
+    if target_mod in UNIT_TEST_MODULES:
+        success = run_suites([target_mod], f"SINGLE UNIT SUITE: {target_mod}")
+        sys.exit(0 if success else 1)
 
-    success = run_suites([target_mod], f"SINGLE SUITE: {target_mod}")
-    sys.exit(0 if success else 1)
+    if target_mod in DB_TEST_MODULES:
+        _verify_database_safety_guard()
+        success = run_suites([target_mod], f"SINGLE DB SUITE: {target_mod}")
+        sys.exit(0 if success else 1)
+
+    print(
+        f"\n[SAFETY_GUARD_ABORT] Unknown or unregistered test suite '{target_mod}'. "
+        f"Execution aborted (fail-closed)."
+    )
+    sys.exit(1)
 
 
 if __name__ == "__main__":

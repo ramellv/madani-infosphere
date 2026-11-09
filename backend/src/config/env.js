@@ -26,16 +26,21 @@ if (isTestEnv) {
   } else {
     console.warn(
       '[env] PERINGATAN: Mode test aktif, tetapi file .env.test tidak ditemukan.\n' +
-        '       Salin backend/.env.test.example ke backend/.env.test untuk konfigurasi test yang terisolasi.'
+      '       Salin backend/.env.test.example ke backend/.env.test untuk konfigurasi test yang terisolasi.'
     );
   }
 
-  // Safety check: Test mode MUST NEVER point to development database 'madani_infosphere'
-  if (process.env.DB_NAME && process.env.DB_NAME !== 'madani_infosphere_test') {
+  // Safety check: Test mode MUST strictly point to an isolated revision test database
+  const ALLOWED_TEST_DATABASES = [
+    'madani_infosphere_revision1_test',
+    'madani_infosphere_revision2_test',
+  ];
+  if (!process.env.DB_NAME || !ALLOWED_TEST_DATABASES.includes(process.env.DB_NAME)) {
     console.error(
-      `[env] FATAL: Mode test aktif, tetapi DB_NAME terkonfigurasi sebagai "${process.env.DB_NAME}".\n` +
-        `       Pengujian backend DILARANG MUTLAK berjalan pada database selain "madani_infosphere_test".\n` +
-        `       Periksa backend/.env.test Anda.`
+      `[env] FATAL: Mode test aktif, tetapi DB_NAME terkonfigurasi sebagai "${process.env.DB_NAME || '<EMPTY>'}".\n` +
+      `       Pengujian backend DILARANG MUTLAK berjalan pada database selain basis data test terisolasi.\n` +
+      `       Basis data test yang diizinkan: ${ALLOWED_TEST_DATABASES.join(', ')}.\n` +
+      `       Periksa backend/.env.test Anda.`
     );
     process.exit(1);
   }
@@ -63,7 +68,7 @@ if (missing.length > 0) {
   const targetFile = isTestEnv ? 'backend/.env.test' : 'backend/.env';
   console.error(
     `[env] FATAL: Variabel lingkungan wajib tidak ditemukan: ${missing.join(', ')}.\n` +
-      `       Salin ${exampleFile} ke ${targetFile} lalu isi nilainya.`
+    `       Salin ${exampleFile} ke ${targetFile} lalu isi nilainya.`
   );
   process.exit(1);
 }

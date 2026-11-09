@@ -4,7 +4,10 @@
   "description": "",
   "main": "src/server.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "node scripts/run-tests.js unit",
+    "test:unit": "node scripts/run-tests.js unit",
+    "test:db": "node scripts/run-tests.js db",
+    "test:all": "node scripts/run-tests.js all",
     "start": "node src/server.js",
     "dev": "nodemon src/server.js"
   },

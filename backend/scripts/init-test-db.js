@@ -399,7 +399,11 @@ async function verifyMasterDataPrerequisites(activePool, targetDb) {
 
   const adminRole = roleRows.find((r) => r.role_id === 1 && r.role_name.toLowerCase() === 'admin');
   const staffRole = roleRows.find((r) => r.role_id === 2 && r.role_name.toLowerCase() === 'staff');
+  const superAdminRole = roleRows.find((r) => r.role_id === 3 && r.role_name.toLowerCase().includes('super'));
 
+  if (!superAdminRole) {
+    errors.push("Prasyarat role 'Super Admin' (role_id = 3) tidak ditemukan pada tabel roles.");
+  }
   if (!adminRole) {
     errors.push("Prasyarat role 'Admin' (role_id = 1) tidak ditemukan pada tabel roles.");
   }
@@ -546,7 +550,7 @@ async function main() {
     await pool.end();
     process.exit(1);
   }
-  console.log('[PASS] Seluruh role wajib (Admin id 1, Staff id 2) dan divisi wajib (id 1, id 9) tersedia dan valid.');
+  console.log('[PASS] Seluruh role wajib (Super Admin id 3, Admin id 1, Staff id 2) dan divisi wajib (id 1, id 9) tersedia dan valid.');
 
   // 4. Inspect schema.sql Statements (Fail-Closed Whitelist)
   if (!fs.existsSync(SCHEMA_FILE)) {
