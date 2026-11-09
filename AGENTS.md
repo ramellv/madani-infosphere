@@ -1,4 +1,4 @@
-﻿# AGENTS.md — Madani Infosphere
+# AGENTS.md — Madani Infosphere
 
 ## 1. Project Overview
 
@@ -24,8 +24,8 @@ Core methods and technologies include:
 
 The repository is organized into:
 
-- rontend/ — Next.js frontend application
-- ackend/ — Express.js backend API
+- frontend/ — Next.js frontend application
+- backend/ — Express.js backend API
 - search-service/ — FastAPI search service
 - docs/ — project documentation and specifications
 - schema.sql — current database schema
@@ -129,16 +129,17 @@ Preserve this architecture unless a concrete technical requirement requires a ch
 
 ## 6. User Roles
 
-The application has two primary roles:
+The application has three primary roles defined in the database schema and RBAC matrix:
 
-- Admin
-- Staff
+- Super Admin (Role 3): Full system administration, Kelola Sistem (User/Role/Division/Master), and Trash & Restoration.
+- Admin (Role 1): Cross-divisional document management, Full CRUD Whats Up Madani, Full CRUD Contact Person.
+- Staff (Role 2): Own division document management, Full CRUD Whats Up Madani, Full CRUD Contact Person, self password reset.
 
 Authorization must be based on the user's role.
 
 A user's division represents organizational ownership/origin and must not automatically be treated as the authorization mechanism unless explicitly specified by the PRD.
 
-Staff and Admin permissions must follow the requirements in docs/prd-v0.2.md.
+Staff, Admin, and Super Admin permissions must follow the system specifications and RBAC matrix.
 
 ---
 
@@ -276,9 +277,9 @@ Keep changes logically scoped.
 
 Use Conventional Commit style when creating commits, for example:
 
-- eat: add authentication flow
-- ix: resolve login validation
-- efactor: simplify auth middleware
+- feat: add authentication flow
+- fix: resolve login validation
+- refactor: simplify auth middleware
 - docs: update project architecture
 
 Do not commit secrets.
@@ -340,42 +341,20 @@ Do not silently expand the scope of the task.
 
 ---
 
-## 18. Module 0 and Module 1 Priority
+## 18. Implementation Milestone Status
 
-The current detailed implementation priorities are:
+The foundational and core business modules are fully completed and verified:
+- **Module 0:** Repository foundation, environment validation, backend health, CORS, UTC database, design tokens (`#805534`).
+- **Module 1:** Authentication, dual-cookie sessions, role guard, dashboard shell, 403, settings.
+- **Modules 2–11:** Business modules (SOP, Program, Knowledge Center, Whats Up Madani, Contact Person, Kelola Sistem, Trash & Restore, Search Service).
+- **Batch 1 RBAC:** Granular role-based access control and password verification (CLOSED).
+- **Tahap C:** UI container and layout consistency.
+- **Tahap D1:** Dashboard Dokumen Terbaru widget.
+- **Tahap D2:** Idle Session Timeout 30 Menit, dual-cookie architecture, single-flight silent refresh, multi-tab sync (CLOSED).
+- **Tahap D3:** Documentation Corrections across Phases 1–5 (audit, implementation, targeted fixes, and final verification) (CLOSED).
+- **Tahap D4 (Dashboard Revisions 1–3):** Dedicated `/dashboard/dokumen` page navigation for "Lihat Semua" (10 items/page within rolling 30-day window), equal-height desktop containers for Dokumen Terbaru and Kalender Madani, and standardized module badge positioning directly below document titles via `getModuleBadgeConfig()` (`V-01`–`V-04` and `V-06`–`V-13` PASS; `V-05` NOT TESTED with >10 actual documents, as `V-07` simulation does not replace multi-page pagination testing with actual data) (CLOSED).
 
-### Module 0
-
-Focus on:
-- repository foundation
-- environment validation
-- backend health
-- error handling
-- CORS
-- UTC database behavior
-- frontend shell
-- navbar
-- footer
-- design tokens
-- required routes
-- accessibility basics
-- environment protection
-
-### Module 1
-
-Focus on:
-- login
-- logout
-- authentication state
-- sessions
-- role guard
-- Admin / Staff authorization
-- dashboard shell
-- 403
-- settings
-- authentication-related API contracts
-
-Do not jump to later business modules before Module 0 and Module 1 are stable unless explicitly instructed.
+Maintain strict backwards compatibility and avoid regressions when updating or maintaining any module.
 
 ---
 

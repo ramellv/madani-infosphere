@@ -16,7 +16,9 @@
 
 6. **File storage terpisah dari MySQL.** `documents.file_path` cuma menyimpan lokasi relatif file di filesystem server (`backend/uploads/`), bukan isi file (BLOB). MySQL menyimpan metadata saja: `file_name` (nama asli), `file_type` (MIME), `file_size` (bytes), `index_status`.
 
-7. **Sessions: hybrid JWT.** Access token JWT berumur singkat, TIDAK disimpan di DB. Refresh token di-hash dan disimpan di tabel `sessions` (session_id, user_id, token_hash, created_at, expires_at, user_agent). Logout = hapus baris `sessions` terkait. Ini dipilih supaya tetap ringan (tidak perlu cek DB tiap request) sekaligus konsisten dengan activity diagram skripsi yang menyebut "menghapus sesi di Database" saat logout.
+7. **Sessions: hybrid JWT.** Access token JWT berumur singkat, TIDAK disimpan di DB. Refresh token di-hash dan disimpan di tabel `sessions` (session_id, user_id, token_hash, created_at, expires_at, user_agent). Logout = hapus baris `sessions` terkait. Ini dipilih supaya tetap ringan sekaligus konsisten dengan activity diagram skripsi yang menyebut "menghapus sesi di Database" saat logout.
+   > **[DIUBAH / SUPERSEDED PADA TAHAP D2]:**
+   > Untuk menegakkan persyaratan keamanan *Idle Session Timeout 30 Menit*, arsitektur disempurnakan menjadi dual-cookie (`access_token` 15 menit & `refresh_token` 7 hari). Backend menjalankan validasi sesi ke MariaDB (`authenticate` middleware) untuk memeriksa bahwa selisih waktu `last_activity_at` tidak melampaui 30 menit. Saat pengguna aktif, frontend melakukan *single-flight silent refresh* otomatis di latar belakang tanpa rotasi refresh token.
 
 ## Keputusan bisnis/produk
 
@@ -26,17 +28,33 @@
 - **OCR tidak dikerjakan** — PDF hasil scan (tanpa text layer) tetap tersimpan dengan `index_status = 'no_text'`, tetap bisa ditemukan lewat metadata saja.
 - **Strategi performa pencarian**: skor TF-IDF dihitung SEKALI saat upload/indexing dan disimpan permanen di `document_index`. Saat user mencari, sistem HANYA memproses vektor kueri dan membandingkan ke index yang sudah ada — tidak menghitung ulang seluruh koleksi tiap pencarian.
 - **Weekly Meeting bukan modul/halaman terpisah** — muncul sebagai widget "What's up Madani" di Dashboard saja (lihat PRD bagian 3.2).
+  > **[DIUBAH / SUPERSEDED PADA TAHAP 6]:**
+  > Dikembangkan menjadi halaman modul mandiri penuh (`/dashboard/whats-up-madani`) dengan notulensi, lampiran berkas, dokumentasi foto kegiatan, dan hak akses **Full CRUD** untuk seluruh Staf dan Admin.
 - **Navigasi**: navbar atas dengan 4 menu (Dashboard, SOP & Guidelines, Program, Knowledge Center), sama untuk Admin dan Staff. Pembeda hak akses Admin ada di dropdown avatar profil: "Kelola Sistem" (Tag/Kategori/Role) dan "Kelola Contact Person" — keduanya tidak muncul untuk Staff.
+  > **[DIUBAH / SUPERSEDED PADA BATCH 1 RBAC]:**
+  > Modul Contact Person dibuka hak akses **Full CRUD** untuk seluruh Staf dan Admin, dapat diakses melalui tab di Knowledge Center maupun menu dropdown. Modul Kelola Sistem dikhususkan secara eksklusif untuk **Super Admin (Role 3)**.
 - **Hak edit dokumen**: Staff hanya boleh edit dokumen miliknya sendiri (cek `documents.user_id` = pengguna login). Admin bisa edit semua. Hapus dokumen hanya Admin.
+  > **[DIUBAH / SUPERSEDED PADA TAHAP 7 & 10]:**
+  > Staf diperbolehkan menghapus secara aman (*soft delete*) dokumen miliknya sendiri. Dokumen yang terhapus masuk ke Tempat Sampah (*Trash*) dan hanya dapat dipulihkan (*restored*) oleh Super Admin.
 
-## Status implementasi saat sesi ini berakhir
+## Status implementasi terkini (Pembaruan Pasca Tahap D2)
+
+Seluruh modul dan penyempurnaan sistem telah selesai diimplementasikan dan diverifikasi secara komprehensif:
+1. **Modul Fondasi & Autentikasi (Modul 0 - 1):** Backend health, error handling, CORS, RBAC (Staff, Admin, Super Admin), dan otorisasi fail-closed.
+2. **Modul Bisnis (Modul 2 - 11):** SOP, Program Inisiatif, Knowledge Center, Whats Up Madani, Contact Person, Pengaturan Akun, Kelola Sistem, Trash & Restore, Multi-Photo Attachments, Google Docs viewer tersemat, dan Audit Trail.
+3. **Penyempurnaan Antarmuka (Tahap C):** Konsistensi tata letak kontainer UI, modal detail dokumen dengan footer tersemat, dan dialog konfirmasi pemulihan trash.
+4. **Dashboard Dokumen Terbaru (Tahap D1):** Widget 5 dokumen terbaru lintas modul dalam 30 hari terakhir dengan tombol aksi unduh langsung dan modal detail terintegrasi.
+5. **Idle Session Timeout 30 Menit & Silent Refresh (Tahap D2):** Dual-cookie JWT, penanganan 401 UNAUTHENTICATED, eliminasi modal peringatan dan hitung mundur sesuai arahan UX, penyelesaian premature logout, dan sinkronisasi multi-tab via Web Locks API & BroadcastChannel. Status: **CLOSED**.
+
+---
+
+### Catatan Historis Desain Awal (Sebagai Arsip)
 
 - `schema.sql` sudah dieksekusi sukses di MySQL lokal (13 tabel + seed data).
 - Monorepo sudah di-scaffold: `/frontend` (Next.js + TypeScript + Tailwind), `/backend` (Express), `/search-service` (FastAPI venv).
 - `backend` endpoint `/api/health-db` dan `search-service` endpoint `/health` sudah diverifikasi jalan.
-- Belum ada kode fitur (auth, upload, search) yang ditulis — baru fondasi/scaffolding.
-- CDM/PDM final (PowerDesigner) dan mockup Login + Dashboard (Figma) sudah ada sebagai gambar, tapi belum diupload sebagai file Project — upload ulang di chat baru kalau perlu dirujuk lagi.
-- Warna brand diekstrak dari mockup, dicatat di `docs/prd-v0.1.md` bagian 9 (ringkas) — detail lengkap termasuk catatan font yang masih perlu diverifikasi ada di file terpisah `design-tokens.md` (belum disimpan ke Project, cek riwayat chat sebelumnya bila perlu).
+- CDM/PDM final (PowerDesigner) dan mockup Login + Dashboard (Figma) tersimpan sebagai acuan desain.
+- Standar token visual dan warna brand `#805534` terdokumentasi di `docs/uiux/design-system.md`.
 
 ## Belum diputuskan (lihat PRD bagian 8 untuk daftar resmi)
 

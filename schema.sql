@@ -1,5 +1,5 @@
 -- ============================================================
--- Madani Infosphere â€” Database Schema
+-- Madani Infosphere — Database Schema
 -- Generated from finalized CDM/PDM (Sept 2026)
 -- Engine: MySQL 8.x, InnoDB, utf8mb4
 -- ============================================================
@@ -20,7 +20,9 @@ CREATE TABLE roles (
   role_name   VARCHAR(100) NOT NULL,
   description TEXT,
   created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+  updated_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT uq_roles_role_name
+    UNIQUE (role_name)
 ) ENGINE=InnoDB;
 
 CREATE TABLE sections (
@@ -93,18 +95,22 @@ CREATE TABLE documents (
   user_id         INT NOT NULL,              -- uploaded_by
   section_id      INT NOT NULL,              -- container: which Program / KC section / SOP section
   category_id     INT NOT NULL,              -- document type: Workplan / Proposal / Report / etc.
+  source_type     ENUM('file', 'google_drive') NOT NULL DEFAULT 'file',
   title           VARCHAR(255) NOT NULL,
   description     TEXT,
-  file_path       VARCHAR(500) NOT NULL,   -- lokasi file di file storage, bukan isi filenya
-  file_name       VARCHAR(255) NOT NULL,   -- nama asli file saat diupload, untuk ditampilkan/didownload
-  file_type       VARCHAR(100) NOT NULL,   -- MIME type, mis. application/pdf
-  file_size       INT UNSIGNED NOT NULL,   -- ukuran file dalam bytes
+  file_path       VARCHAR(500) NULL DEFAULT NULL,   -- lokasi file di file storage (NULL jika google_drive)
+  external_url    VARCHAR(1000) NULL DEFAULT NULL,  -- URL Google Docs/Sheets/Slides (jika google_drive)
+  file_name       VARCHAR(255) NULL DEFAULT NULL,   -- nama asli file saat diupload (NULL jika google_drive)
+  file_type       VARCHAR(100) NULL DEFAULT NULL,   -- MIME type, mis. application/pdf (NULL jika google_drive)
+  file_size       INT UNSIGNED NULL DEFAULT NULL,   -- ukuran file dalam bytes (NULL jika google_drive)
   index_status    ENUM('pending', 'indexed', 'failed', 'no_text') NOT NULL DEFAULT 'pending',
   module          ENUM('program', 'knowledge_center', 'sop') NOT NULL,
   year            YEAR NOT NULL,
   references_link VARCHAR(255) NULL,
   created_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  deleted_at      DATETIME NULL DEFAULT NULL,
+  deleted_by      INT(11) NULL DEFAULT NULL,
   CONSTRAINT fk_document_mengungga_user
     FOREIGN KEY (user_id) REFERENCES users(user_id)
     ON DELETE RESTRICT ON UPDATE CASCADE,
@@ -114,12 +120,35 @@ CREATE TABLE documents (
   CONSTRAINT fk_document_mengelomp_category
     FOREIGN KEY (category_id) REFERENCES categories(category_id)
     ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT fk_documents_deleted_by
+    FOREIGN KEY (deleted_by) REFERENCES users(user_id)
+    ON DELETE SET NULL ON UPDATE CASCADE,
   INDEX idx_documents_module (module),
-  INDEX idx_documents_year (year)
+  INDEX idx_documents_year (year),
+  INDEX idx_documents_deleted_at (deleted_at),
+  INDEX idx_documents_source_type (source_type)
 ) ENGINE=InnoDB;
 
 -- ------------------------------------------------------------
--- 5. Document â†” Tag (many-to-many junction)
+-- 4b. Document Photos (depends on documents)
+-- ------------------------------------------------------------
+
+CREATE TABLE document_photos (
+  photo_id    INT AUTO_INCREMENT PRIMARY KEY,
+  document_id INT NOT NULL,
+  file_path   VARCHAR(500) NOT NULL,
+  file_name   VARCHAR(255) NOT NULL,
+  file_type   VARCHAR(100) NOT NULL,
+  file_size   INT UNSIGNED NOT NULL,
+  created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_documentphoto_document
+    FOREIGN KEY (document_id) REFERENCES documents (document_id)
+    ON DELETE CASCADE ON UPDATE CASCADE,
+  INDEX idx_documentphotos_document_id (document_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ------------------------------------------------------------
+-- 5. Document ↔ Tag (many-to-many junction)
 -- ------------------------------------------------------------
 
 CREATE TABLE document_tags (
@@ -225,16 +254,45 @@ CREATE TABLE meeting_documents (
 -- ------------------------------------------------------------
 
 CREATE TABLE sessions (
-  session_id  INT AUTO_INCREMENT PRIMARY KEY,
-  user_id     INT NOT NULL,
-  token_hash  VARCHAR(255) NOT NULL,
-  created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  expires_at  DATETIME NOT NULL,
-  user_agent  VARCHAR(255),
+  session_id       INT AUTO_INCREMENT PRIMARY KEY,
+  user_id          INT NOT NULL,
+  token_hash       VARCHAR(255) NOT NULL,
+  created_at       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  last_activity_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  expires_at       DATETIME NOT NULL,
+  user_agent       VARCHAR(255),
   CONSTRAINT fk_session_mendapatk_user
     FOREIGN KEY (user_id) REFERENCES users(user_id)
-    ON DELETE CASCADE ON UPDATE CASCADE
+    ON DELETE CASCADE ON UPDATE CASCADE,
+  INDEX idx_sessions_token_hash (token_hash)
 ) ENGINE=InnoDB;
+
+-- ------------------------------------------------------------
+-- 10. Activity Logs / Audit Trail (depends on users)
+-- ------------------------------------------------------------
+
+CREATE TABLE activity_logs (
+  activity_log_id       BIGINT AUTO_INCREMENT PRIMARY KEY,
+  user_id               INT(11) NULL DEFAULT NULL,
+  actor_name_snapshot   VARCHAR(150) NULL DEFAULT NULL,
+  actor_email_snapshot  VARCHAR(255) NULL DEFAULT NULL,
+  actor_role_snapshot   VARCHAR(50) NULL DEFAULT NULL,
+  action                VARCHAR(50) NOT NULL,
+  entity_type           VARCHAR(50) NOT NULL,
+  entity_id             INT(11) NULL DEFAULT NULL,
+  description           VARCHAR(255) NOT NULL,
+  metadata              JSON NULL DEFAULT NULL,
+  ip_address            VARCHAR(45) NULL DEFAULT NULL,
+  user_agent            VARCHAR(255) NULL DEFAULT NULL,
+  created_at            TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_activity_logs_user
+    FOREIGN KEY (user_id) REFERENCES users (user_id)
+    ON DELETE SET NULL ON UPDATE CASCADE,
+  INDEX idx_activity_logs_created_at (created_at DESC),
+  INDEX idx_activity_logs_user_created (user_id, created_at DESC),
+  INDEX idx_activity_logs_action_created (action, created_at DESC),
+  INDEX idx_activity_logs_entity (entity_type, entity_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 SET FOREIGN_KEY_CHECKS = 1;
 
