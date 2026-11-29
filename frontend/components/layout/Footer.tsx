@@ -1,5 +1,4 @@
 import React from "react";
-import Link from "next/link";
 import { PageContainer } from "./PageContainer";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { cn } from "@/lib/utils";
@@ -30,28 +29,6 @@ export function Footer({ className, ...props }: FooterProps) {
           <p className="text-xs sm:text-sm text-text-muted">
             © {currentYear} Yayasan Madani Berkelanjutan. Seluruh hak cipta dilindungi.
           </p>
-
-          {/* Legal / Help Links */}
-          <div className="flex items-center gap-5 text-xs sm:text-sm text-text-muted">
-            <Link
-              href="/privacy-policy"
-              className="hover:text-text-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brown rounded"
-            >
-              Privacy Policy
-            </Link>
-            <Link
-              href="/terms-of-service"
-              className="hover:text-text-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brown rounded"
-            >
-              Terms of Service
-            </Link>
-            <Link
-              href="/help-center"
-              className="hover:text-text-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brown rounded"
-            >
-              Help Center
-            </Link>
-          </div>
         </div>
       </PageContainer>
     </footer>

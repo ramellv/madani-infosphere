@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef, useEffect, useCallback } from "react";
+import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import {
@@ -21,6 +21,7 @@ import {
   InlineAlert,
 } from "@/components/ui";
 import { accountApi, ApiClientError } from "@/lib/api-client";
+import { useUnsavedChangesWarning } from "@/lib/hooks";
 
 export default function PengaturanPage() {
   const { user, logout } = useAuth();
@@ -39,6 +40,26 @@ export default function PengaturanPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string>("");
+
+  // Dirty state tracking (Section 4.E)
+  const isPasswordDirty = useMemo(() => {
+    if (isSuccess) return false;
+    return Boolean(currentPassword || newPassword || confirmPassword);
+  }, [isSuccess, currentPassword, newPassword, confirmPassword]);
+
+  const {
+    bypassNavigation,
+    confirmDialog,
+  } = useUnsavedChangesWarning({
+    isDirty: isPasswordDirty,
+    isSubmitting,
+    onDiscard: () => {
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setFieldErrors({});
+    },
+  });
 
   const validatePasswordForm = (): boolean => {
     const errors: {
@@ -118,6 +139,7 @@ export default function PengaturanPage() {
       });
 
       // Clear password inputs from memory
+      bypassNavigation();
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
@@ -361,6 +383,9 @@ export default function PengaturanPage() {
 
         <Footer />
       </div>
+
+      {/* Unsaved Password Form Warning Confirmation Dialog */}
+      {confirmDialog}
     </ProtectedRoute>
   );
 }

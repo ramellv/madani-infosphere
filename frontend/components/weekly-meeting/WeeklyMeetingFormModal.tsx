@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import Image from "next/image";
 import { Modal, Button, InlineAlert } from "@/components/ui";
 import { AuthenticatedPhoto } from "./AuthenticatedPhoto";
 import { weeklyMeetingApi, ApiClientError } from "@/lib/api-client";
+import { useUnsavedChangesWarning } from "@/lib/hooks";
 import type { WeeklyMeetingItem, MeetingPhoto } from "@/types";
 
 export interface WeeklyMeetingFormModalProps {
@@ -313,12 +314,62 @@ function WeeklyMeetingFormContent({
     return Object.keys(errors).length === 0;
   };
 
-  const handleModalClose = () => {
+  // Dirty state tracking (Section 4.C)
+  const isMeetingDirty = useMemo(() => {
+    if (mode === "create") {
+      return Boolean(
+        (meetingDate && meetingDate !== getTodayDateString()) ||
+        agenda.trim() ||
+        summary.trim() ||
+        newFiles.length > 0 ||
+        selectedDocument !== null
+      );
+    }
+    // edit mode
+    return (
+      meetingDate !== (initialData?.meeting_date || "") ||
+      agenda.trim() !== (initialData?.agenda || "").trim() ||
+      summary.trim() !== (initialData?.summary || "").trim() ||
+      newFiles.length > 0 ||
+      deletePhotoIds.length > 0 ||
+      selectedDocument !== null ||
+      deleteDocumentMarked === true
+    );
+  }, [
+    mode,
+    initialData,
+    meetingDate,
+    agenda,
+    summary,
+    newFiles.length,
+    deletePhotoIds.length,
+    selectedDocument,
+    deleteDocumentMarked,
+  ]);
+
+  const {
+    triggerConfirm: triggerMeetingConfirm,
+    bypassNavigation: bypassMeetingNavigation,
+    confirmDialog: meetingConfirmDialog,
+  } = useUnsavedChangesWarning({
+    isDirty: isMeetingDirty,
+    isSubmitting,
+    onDiscard: () => {
+      onClose();
+    },
+  });
+
+  const handleGuardedClose = () => {
     if (isSubmitting) return;
     if (createdMeetingId) {
+      bypassMeetingNavigation();
       onSuccess(createdMeetingId);
+      onClose();
+      return;
     }
-    onClose();
+    triggerMeetingConfirm(() => {
+      onClose();
+    });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -412,6 +463,7 @@ function WeeklyMeetingFormContent({
         }
       }
 
+      bypassMeetingNavigation();
       onSuccess(targetMeetingId);
       onClose();
     } catch (err) {
@@ -428,56 +480,58 @@ function WeeklyMeetingFormContent({
   };
 
   return (
-    <Modal
-      isOpen={isOpen}
-      onClose={handleModalClose}
-      title={
-        mode === "create"
-          ? "Tambah Catatan Rapat Mingguan"
-          : "Edit Catatan Rapat Mingguan"
-      }
-      description={
-        mode === "create"
-          ? "Catat agenda, tanggal, notulen, dokumen lampiran, dan foto dokumentasi rapat koordinasi."
-          : "Perbarui informasi agenda, notulen, atau kelola dokumentasi foto rapat."
-      }
-      maxWidth="3xl"
-      footer={
-        createdMeetingId ? (
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 w-full">
-            <Button
-              type="button"
-              variant="outline"
-              className="w-full sm:w-auto"
-              onClick={() => {
-                onSuccess(createdMeetingId);
-                onClose();
-              }}
-              disabled={isSubmitting}
-            >
-              Lanjutkan ke Halaman Rapat
-            </Button>
-            <Button
-              type="button"
-              variant="primary"
-              onClick={handleSubmit}
-              isLoading={isSubmitting}
-              disabled={isSubmitting}
-              className="w-full sm:w-auto"
-            >
-              Unggah Ulang Dokumen
-            </Button>
-          </div>
-        ) : (
-          <div className="flex items-center justify-end gap-3 w-full">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={onClose}
-              disabled={isSubmitting}
-            >
-              Batal
-            </Button>
+    <>
+      <Modal
+        isOpen={isOpen}
+        onClose={handleGuardedClose}
+        title={
+          mode === "create"
+            ? "Tambah Catatan Rapat Mingguan"
+            : "Edit Catatan Rapat Mingguan"
+        }
+        description={
+          mode === "create"
+            ? "Catat agenda, tanggal, notulen, dokumen lampiran, dan foto dokumentasi rapat koordinasi."
+            : "Perbarui informasi agenda, notulen, atau kelola dokumentasi foto rapat."
+        }
+        maxWidth="3xl"
+        footer={
+          createdMeetingId ? (
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 w-full">
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full sm:w-auto"
+                onClick={() => {
+                  bypassMeetingNavigation();
+                  onSuccess(createdMeetingId);
+                  onClose();
+                }}
+                disabled={isSubmitting}
+              >
+                Lanjutkan ke Halaman Rapat
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                onClick={handleSubmit}
+                isLoading={isSubmitting}
+                disabled={isSubmitting}
+                className="w-full sm:w-auto"
+              >
+                Unggah Ulang Dokumen
+              </Button>
+            </div>
+          ) : (
+            <div className="flex items-center justify-end gap-3 w-full">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleGuardedClose}
+                disabled={isSubmitting}
+              >
+                Batal
+              </Button>
             <Button
               type="button"
               variant="primary"
@@ -993,6 +1047,9 @@ function WeeklyMeetingFormContent({
         </div>
       </form>
     </Modal>
+    {/* Unsaved Meeting Form Warning Confirmation Dialog */}
+    {meetingConfirmDialog}
+  </>
   );
 }
 

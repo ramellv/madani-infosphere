@@ -34,6 +34,7 @@ import {
   documentApi,
   ApiClientError,
 } from "@/lib/api-client";
+import { useUnsavedChangesWarning } from "@/lib/hooks";
 import { DocumentAuditTimeline } from "@/components/documents";
 import type {
   Category,
@@ -152,6 +153,184 @@ export default function KelolaSistemPage() {
   const [confirmNewPasswordInput, setConfirmNewPasswordInput] = useState("");
   const [resetPasswordError, setResetPasswordError] = useState<string | null>(null);
   const [isResettingPassword, setIsResettingPassword] = useState(false);
+
+  // Dirty state tracking for Kelola Sistem modal forms (Section 4.D)
+  const isCategoryDirty = useMemo(() => {
+    if (!isCategoryModalOpen) return false;
+    if (!editingCategory) {
+      return Boolean(categoryNameInput.trim() || categoryDescInput.trim());
+    }
+    return (
+      categoryNameInput !== editingCategory.category_name ||
+      categoryDescInput !== (editingCategory.description || "")
+    );
+  }, [isCategoryModalOpen, editingCategory, categoryNameInput, categoryDescInput]);
+
+  const isTagDirty = useMemo(() => {
+    if (!isTagModalOpen) return false;
+    if (!editingTag) {
+      return Boolean(tagNameInput.trim());
+    }
+    return tagNameInput !== editingTag.tag_name;
+  }, [isTagModalOpen, editingTag, tagNameInput]);
+
+  const isCreateUserDirty = useMemo(() => {
+    if (!isCreateUserModalOpen) return false;
+    return Boolean(
+      createFullName.trim() ||
+      createEmail.trim() ||
+      createDivisionId !== "" ||
+      createRoleId !== "2" ||
+      createPassword
+    );
+  }, [isCreateUserModalOpen, createFullName, createEmail, createDivisionId, createRoleId, createPassword]);
+
+  const isEditUserDirty = useMemo(() => {
+    if (!isEditUserModalOpen || !editingUser) return false;
+    const initialDivisionId = editingUser.division_id ? String(editingUser.division_id) : "";
+    const initialRoleId = String(editingUser.role_id);
+    return (
+      editFullName !== editingUser.full_name ||
+      editDivisionId !== initialDivisionId ||
+      editRoleId !== initialRoleId
+    );
+  }, [isEditUserModalOpen, editingUser, editFullName, editDivisionId, editRoleId]);
+
+  const isResetPasswordDirty = useMemo(() => {
+    if (!isResetPasswordModalOpen) return false;
+    return Boolean(newPasswordInput || confirmNewPasswordInput);
+  }, [isResetPasswordModalOpen, newPasswordInput, confirmNewPasswordInput]);
+
+  const isAnyModalDirty =
+    isCategoryDirty ||
+    isTagDirty ||
+    isCreateUserDirty ||
+    isEditUserDirty ||
+    isResetPasswordDirty;
+
+  const isAnyModalSaving =
+    isSavingCategory ||
+    isSavingTag ||
+    isCreatingUser ||
+    isUpdatingUser ||
+    isResettingPassword;
+
+  const {
+    triggerConfirm,
+    bypassNavigation,
+    confirmDialog,
+  } = useUnsavedChangesWarning({
+    isDirty: isAnyModalDirty,
+    isSubmitting: isAnyModalSaving,
+    onDiscard: () => {
+      setIsCategoryModalOpen(false);
+      setIsTagModalOpen(false);
+      setIsCreateUserModalOpen(false);
+      setIsEditUserModalOpen(false);
+      setEditingUser(null);
+      setIsResetPasswordModalOpen(false);
+      setResetPasswordTargetUser(null);
+    },
+  });
+
+  const handleCloseCategoryModal = () => {
+    if (isSavingCategory) return;
+    if (isCategoryDirty) {
+      triggerConfirm(() => {
+        setIsCategoryModalOpen(false);
+        setEditingCategory(null);
+        setCategoryNameInput("");
+        setCategoryDescInput("");
+        setCategoryFormError(null);
+      });
+    } else {
+      setIsCategoryModalOpen(false);
+      setEditingCategory(null);
+      setCategoryNameInput("");
+      setCategoryDescInput("");
+      setCategoryFormError(null);
+    }
+  };
+
+  const handleCloseTagModal = () => {
+    if (isSavingTag) return;
+    if (isTagDirty) {
+      triggerConfirm(() => {
+        setIsTagModalOpen(false);
+        setEditingTag(null);
+        setTagNameInput("");
+        setTagFormError(null);
+      });
+    } else {
+      setIsTagModalOpen(false);
+      setEditingTag(null);
+      setTagNameInput("");
+      setTagFormError(null);
+    }
+  };
+
+  const handleCloseCreateUserModal = () => {
+    if (isCreatingUser) return;
+    if (isCreateUserDirty) {
+      triggerConfirm(() => {
+        setIsCreateUserModalOpen(false);
+        setCreateFullName("");
+        setCreateEmail("");
+        setCreateDivisionId("");
+        setCreateRoleId("2");
+        setCreatePassword("");
+        setCreateUserFormError(null);
+      });
+    } else {
+      setIsCreateUserModalOpen(false);
+      setCreateFullName("");
+      setCreateEmail("");
+      setCreateDivisionId("");
+      setCreateRoleId("2");
+      setCreatePassword("");
+      setCreateUserFormError(null);
+    }
+  };
+
+  const handleCloseEditUserModal = () => {
+    if (isUpdatingUser) return;
+    if (isEditUserDirty) {
+      triggerConfirm(() => {
+        setIsEditUserModalOpen(false);
+        setEditingUser(null);
+        setEditFullName("");
+        setEditDivisionId("");
+        setEditRoleId("2");
+        setEditUserFormError(null);
+      });
+    } else {
+      setIsEditUserModalOpen(false);
+      setEditingUser(null);
+      setEditFullName("");
+      setEditDivisionId("");
+      setEditRoleId("2");
+      setEditUserFormError(null);
+    }
+  };
+
+  const handleCloseResetPasswordModal = () => {
+    if (isResettingPassword) return;
+    if (isResetPasswordDirty) {
+      triggerConfirm(() => {
+        setIsResetPasswordModalOpen(false);
+        setResetPasswordTargetUser(null);
+        setNewPasswordInput("");
+        setConfirmNewPasswordInput("");
+        setResetPasswordError(null);
+      });
+    } else {
+      setIsResetPasswordModalOpen(false);
+      setResetPasswordTargetUser(null);
+      setNewPasswordInput("");
+      setConfirmNewPasswordInput("");
+      setResetPasswordError(null);
+    }
+  };
 
   // Trigger counter to re-fetch data after mutations
   const [reloadKey, setReloadKey] = useState(0);
@@ -326,6 +505,7 @@ export default function KelolaSistemPage() {
         showToast(`Kategori "${name}" berhasil ditambahkan.`);
       }
 
+      bypassNavigation();
       setIsCategoryModalOpen(false);
       setReloadKey((prev) => prev + 1);
     } catch (err) {
@@ -417,6 +597,7 @@ export default function KelolaSistemPage() {
         showToast(`Tag "${raw}" berhasil ditambahkan.`);
       }
 
+      bypassNavigation();
       setIsTagModalOpen(false);
       setReloadKey((prev) => prev + 1);
     } catch (err) {
@@ -516,6 +697,7 @@ export default function KelolaSistemPage() {
       });
 
       showToast(`Pengguna "${name}" berhasil didaftarkan.`);
+      bypassNavigation();
       setIsCreateUserModalOpen(false);
       setCreatePassword("");
       setReloadKey((prev) => prev + 1);
@@ -580,6 +762,7 @@ export default function KelolaSistemPage() {
       });
 
       showToast(`Data pengguna "${name}" berhasil diperbarui.`);
+      bypassNavigation();
       setIsEditUserModalOpen(false);
       setEditingUser(null);
       setReloadKey((prev) => prev + 1);
@@ -673,6 +856,7 @@ export default function KelolaSistemPage() {
       showToast(
         `Kata sandi untuk "${resetPasswordTargetUser.full_name}" berhasil diperbarui. Pengguna harus masuk kembali dengan kata sandi baru.`
       );
+      bypassNavigation();
       setIsResetPasswordModalOpen(false);
       setResetPasswordTargetUser(null);
       setNewPasswordInput("");
@@ -1964,9 +2148,7 @@ export default function KelolaSistemPage() {
         {/* ------------------------------------------------------------- */}
         <Modal
           isOpen={isCategoryModalOpen}
-          onClose={() => {
-            if (!isSavingCategory) setIsCategoryModalOpen(false);
-          }}
+          onClose={handleCloseCategoryModal}
           title={editingCategory ? "Edit Kategori Dokumen" : "Tambah Kategori Dokumen"}
           description={
             editingCategory
@@ -2021,7 +2203,7 @@ export default function KelolaSistemPage() {
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => setIsCategoryModalOpen(false)}
+                onClick={handleCloseCategoryModal}
                 disabled={isSavingCategory}
               >
                 Batal
@@ -2042,9 +2224,7 @@ export default function KelolaSistemPage() {
         {/* ------------------------------------------------------------- */}
         <Modal
           isOpen={isTagModalOpen}
-          onClose={() => {
-            if (!isSavingTag) setIsTagModalOpen(false);
-          }}
+          onClose={handleCloseTagModal}
           title={editingTag ? "Edit Tag Dokumen" : "Tambah Tag Dokumen"}
           description={
             editingTag
@@ -2084,7 +2264,7 @@ export default function KelolaSistemPage() {
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => setIsTagModalOpen(false)}
+                onClick={handleCloseTagModal}
                 disabled={isSavingTag}
               >
                 Batal
@@ -2181,9 +2361,7 @@ export default function KelolaSistemPage() {
         {/* ------------------------------------------------------------- */}
         <Modal
           isOpen={isCreateUserModalOpen}
-          onClose={() => {
-            if (!isCreatingUser) setIsCreateUserModalOpen(false);
-          }}
+          onClose={handleCloseCreateUserModal}
           title="Tambah Pengguna Sistem"
           description="Daftarkan akun staf atau administrator baru ke dalam Madani Infosphere."
           maxWidth="md"
@@ -2300,7 +2478,7 @@ export default function KelolaSistemPage() {
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => setIsCreateUserModalOpen(false)}
+                onClick={handleCloseCreateUserModal}
                 disabled={isCreatingUser}
               >
                 Batal
@@ -2321,12 +2499,7 @@ export default function KelolaSistemPage() {
         {/* ------------------------------------------------------------- */}
         <Modal
           isOpen={isEditUserModalOpen}
-          onClose={() => {
-            if (!isUpdatingUser) {
-              setIsEditUserModalOpen(false);
-              setEditingUser(null);
-            }
-          }}
+          onClose={handleCloseEditUserModal}
           title="Edit Data Pengguna"
           description={
             editingUser
@@ -2423,10 +2596,7 @@ export default function KelolaSistemPage() {
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => {
-                  setIsEditUserModalOpen(false);
-                  setEditingUser(null);
-                }}
+                onClick={handleCloseEditUserModal}
                 disabled={isUpdatingUser}
               >
                 Batal
@@ -2496,12 +2666,7 @@ export default function KelolaSistemPage() {
         {/* ------------------------------------------------------------- */}
         <Modal
           isOpen={isResetPasswordModalOpen}
-          onClose={() => {
-            if (!isResettingPassword) {
-              setIsResetPasswordModalOpen(false);
-              setResetPasswordTargetUser(null);
-            }
-          }}
+          onClose={handleCloseResetPasswordModal}
           title="Reset Kata Sandi Pengguna"
           description={
             resetPasswordTargetUser
@@ -2563,10 +2728,7 @@ export default function KelolaSistemPage() {
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => {
-                  setIsResetPasswordModalOpen(false);
-                  setResetPasswordTargetUser(null);
-                }}
+                onClick={handleCloseResetPasswordModal}
                 disabled={isResettingPassword}
               >
                 Batal
@@ -2792,6 +2954,9 @@ export default function KelolaSistemPage() {
             )}
           </div>
         </ConfirmDialog>
+
+        {/* Unsaved Kelola Sistem Form Warning Confirmation Dialog */}
+        {confirmDialog}
       </div>
     </ProtectedRoute>
   );

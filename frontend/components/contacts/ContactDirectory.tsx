@@ -14,6 +14,7 @@ import {
   ConfirmDialog,
 } from "@/components/ui";
 import { contactPersonApi, ApiClientError } from "@/lib/api-client";
+import { useUnsavedChangesWarning } from "@/lib/hooks";
 import type {
   ContactPerson,
   ContactPersonPagination,
@@ -263,6 +264,65 @@ export function ContactDirectory({
     setIsFormModalOpen(true);
   };
 
+  // Dirty state tracking (Section 4.B)
+  const isContactFormDirty = useMemo(() => {
+    if (!isFormModalOpen) return false;
+    if (!editingContact) {
+      return Boolean(
+        formName.trim() ||
+        formCategory.trim() ||
+        formOrganization.trim() ||
+        formPosition.trim() ||
+        formClassification.trim() ||
+        formEmail.trim() ||
+        formPhone.trim() ||
+        formCountry.trim()
+      );
+    }
+    return (
+      formName !== (editingContact.name || "") ||
+      formCategory !== (editingContact.category || "") ||
+      formOrganization !== (editingContact.organization || "") ||
+      formPosition !== (editingContact.position || "") ||
+      formClassification !== (editingContact.classification || "") ||
+      formEmail !== (editingContact.email || "") ||
+      formPhone !== (editingContact.phone || "") ||
+      formCountry !== (editingContact.country || "")
+    );
+  }, [
+    isFormModalOpen,
+    editingContact,
+    formName,
+    formCategory,
+    formOrganization,
+    formPosition,
+    formClassification,
+    formEmail,
+    formPhone,
+    formCountry,
+  ]);
+
+  const {
+    triggerConfirm: triggerContactConfirm,
+    bypassNavigation: bypassContactNavigation,
+    confirmDialog: contactConfirmDialog,
+  } = useUnsavedChangesWarning({
+    isDirty: isContactFormDirty,
+    isSubmitting,
+    onDiscard: () => {
+      setIsFormModalOpen(false);
+      resetForm();
+    },
+  });
+
+  const handleCloseContactModal = () => {
+    if (isSubmitting) return;
+    triggerContactConfirm(() => {
+      setIsFormModalOpen(false);
+      resetForm();
+    });
+  };
+
   // Save handler (Create / Update)
   const handleSaveContact = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -385,6 +445,7 @@ export function ContactDirectory({
         setToastSuccess(`Contact Person "${trimmedName}" berhasil ditambahkan.`);
       }
 
+      bypassContactNavigation();
       setIsFormModalOpen(false);
       resetForm();
       setReloadKey((k) => k + 1);
@@ -947,12 +1008,7 @@ export function ContactDirectory({
       {isAdmin && (
         <Modal
           isOpen={isFormModalOpen}
-          onClose={() => {
-            if (!isSubmitting) {
-              setIsFormModalOpen(false);
-              resetForm();
-            }
-          }}
+          onClose={handleCloseContactModal}
           title={editingContact ? "Edit Contact Person" : "Tambah Contact Person"}
           maxWidth="lg"
           footer={
@@ -961,10 +1017,7 @@ export function ContactDirectory({
                 variant="outline"
                 size="md"
                 disabled={isSubmitting}
-                onClick={() => {
-                  setIsFormModalOpen(false);
-                  resetForm();
-                }}
+                onClick={handleCloseContactModal}
               >
                 Batal
               </Button>
@@ -1173,6 +1226,9 @@ export function ContactDirectory({
           )}
         </ConfirmDialog>
       )}
+
+      {/* Unsaved Contact Form Warning Confirmation Dialog */}
+      {contactConfirmDialog}
     </div>
   );
 }
