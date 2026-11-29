@@ -1,4 +1,4 @@
-﻿'use strict';
+'use strict';
 
 /**
  * server.js
@@ -9,9 +9,9 @@
 const env = require('./config/env');
 const app = require('./app');
 
-const server = app.listen(env.port, () => {
-  console.log(`[server] Madani Infosphere Backend berjalan pada port ${env.port} (${env.nodeEnv})`);
-  console.log(`[server] Health check: http://localhost:${env.port}/api/health`);
+const server = app.listen(env.port, env.host, () => {
+  console.log(`[server] Madani Infosphere Backend berjalan pada http://${env.host}:${env.port} (${env.nodeEnv})`);
+  console.log(`[server] Health check: http://${env.host}:${env.port}/api/health`);
 });
 
 // Handle graceful shutdown

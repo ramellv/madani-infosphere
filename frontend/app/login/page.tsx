@@ -252,9 +252,14 @@ function LoginFormContent() {
           {/* Help Contact */}
           <div className="mt-8 text-center text-xs font-sans text-text-muted">
             Butuh bantuan?{" "}
-            <span className="text-primary-dark font-medium cursor-default">
-              Hubungi Admin IT
-            </span>
+            <a
+              href="https://wa.me/62895412731164"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-primary-dark font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brown rounded"
+            >
+              Hubungi Tim IT
+            </a>
           </div>
         </div>
       </div>
