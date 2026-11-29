@@ -1,0 +1,1195 @@
+{
+  "environment": {
+    "database": "madani_infosphere_ir_eval_test",
+    "host": "127.0.0.1",
+    "port": 8001,
+    "corpus_size": 6,
+    "target_documents": [
+      156,
+      238,
+      240,
+      297,
+      364,
+      369
+    ]
+  },
+  "macro_metrics": {
+    "mean_precision_at_5": 0.2667,
+    "mean_recall_at_5": 1.0,
+    "mean_f1_at_5": 0.4077,
+    "map_at_5": 0.9792,
+    "mrr_at_5": 1.0,
+    "total_main_queries": 12
+  },
+  "query_results": [
+    {
+      "query_id": "Q01",
+      "query_text": "pengembangan sistem informasi rapid application development",
+      "query_type": "main",
+      "total_relevant_in_corpus": 1,
+      "retrieved_count": 5,
+      "tp_count": 1,
+      "precision_at_5": 0.2,
+      "recall_at_5": 1.0,
+      "f1_at_5": 0.3333,
+      "average_precision_at_5": 1.0,
+      "first_relevant_rank": 1,
+      "reciprocal_rank": 1.0,
+      "latency_ms": 109.34,
+      "ranked_items": [
+        {
+          "rank": 1,
+          "document_id": 156,
+          "title": "Pengembangan Lahan Hutan Gambut untuk Masyarakat Adat Kalimantan",
+          "similarity_score": 0.31570346568170415,
+          "content_score": 0.294539655341963,
+          "metadata_score": 0.1,
+          "match_type": "both",
+          "matched_terms": [
+            "application",
+            "development",
+            "informasi",
+            "kembang",
+            "rapid",
+            "sistem"
+          ],
+          "is_relevant": 1
+        },
+        {
+          "rank": 2,
+          "document_id": 297,
+          "title": "[SOP] Pengeluaran dan Template Budgeting untuk Pelaksanaan Acara Non-Formal pada Tahun 2026 di Yayasan Madani",
+          "similarity_score": 0.2651870460904712,
+          "content_score": 0.2651870460904712,
+          "metadata_score": 0.0,
+          "match_type": "content",
+          "matched_terms": [
+            "application",
+            "development",
+            "informasi",
+            "kembang",
+            "sistem"
+          ],
+          "is_relevant": 0
+        },
+        {
+          "rank": 3,
+          "document_id": 364,
+          "title": "Pengembangan Lahan Hutan dan Lahan Gambut untuk Masyarakat Adat Sumatera",
+          "similarity_score": 0.09846979285357377,
+          "content_score": 0.07058741531296266,
+          "metadata_score": 0.1,
+          "match_type": "both",
+          "matched_terms": [
+            "informasi",
+            "kembang",
+            "sistem"
+          ],
+          "is_relevant": 0
+        },
+        {
+          "rank": 4,
+          "document_id": 240,
+          "title": "Solusi Strategis Mitra Pembangunan Hijau di Quartal 4 Tahun 2025",
+          "similarity_score": 0.07540422579230606,
+          "content_score": 0.07540422579230606,
+          "metadata_score": 0.0,
+          "match_type": "content",
+          "matched_terms": [
+            "development",
+            "informasi",
+            "kembang",
+            "rapid",
+            "sistem"
+          ],
+          "is_relevant": 0
+        },
+        {
+          "rank": 5,
+          "document_id": 238,
+          "title": "Ringkasan Jumlah Komoditas di Wilayah Indonesia Bagian Timur pada Bencana Karhutla",
+          "similarity_score": 0.0521077439060742,
+          "content_score": 0.0521077439060742,
+          "metadata_score": 0.0,
+          "match_type": "content",
+          "matched_terms": [
+            "development",
+            "informasi",
+            "kembang",
+            "sistem"
+          ],
+          "is_relevant": 0
+        }
+      ]
+    },
+    {
+      "query_id": "Q02",
+      "query_text": "tata kelola dan etika pelindungan data pribadi pasien",
+      "query_type": "main",
+      "total_relevant_in_corpus": 1,
+      "retrieved_count": 5,
+      "tp_count": 1,
+      "precision_at_5": 0.2,
+      "recall_at_5": 1.0,
+      "f1_at_5": 0.3333,
+      "average_precision_at_5": 1.0,
+      "first_relevant_rank": 1,
+      "reciprocal_rank": 1.0,
+      "latency_ms": 50.02,
+      "ranked_items": [
+        {
+          "rank": 1,
+          "document_id": 238,
+          "title": "Ringkasan Jumlah Komoditas di Wilayah Indonesia Bagian Timur pada Bencana Karhutla",
+          "similarity_score": 0.3499864772605892,
+          "content_score": 0.3499864772605892,
+          "metadata_score": 0.0,
+          "match_type": "content",
+          "matched_terms": [
+            "data",
+            "etika",
+            "kelola",
+            "lindung",
+            "pasien",
+            "pribadi",
+            "tata"
+          ],
+          "is_relevant": 1
+        },
+        {
+          "rank": 2,
+          "document_id": 297,
+          "title": "[SOP] Pengeluaran dan Template Budgeting untuk Pelaksanaan Acara Non-Formal pada Tahun 2026 di Yayasan Madani",
+          "similarity_score": 0.059920855898403694,
+          "content_score": 0.03745505692708179,
+          "metadata_score": 0.0778,
+          "match_type": "both",
+          "matched_terms": [
+            "data",
+            "kelola"
+          ],
+          "is_relevant": 0
+        },
+        {
+          "rank": 3,
+          "document_id": 364,
+          "title": "Pengembangan Lahan Hutan dan Lahan Gambut untuk Masyarakat Adat Sumatera",
+          "similarity_score": 0.03921927693602475,
+          "content_score": 0.01625875630825953,
+          "metadata_score": 0.0778,
+          "match_type": "both",
+          "matched_terms": [
+            "data",
+            "kelola"
+          ],
+          "is_relevant": 0
+        },
+        {
+          "rank": 4,
+          "document_id": 240,
+          "title": "Solusi Strategis Mitra Pembangunan Hijau di Quartal 4 Tahun 2025",
+          "similarity_score": 0.03634795786898938,
+          "content_score": 0.03634795786898938,
+          "metadata_score": 0.0,
+          "match_type": "content",
+          "matched_terms": [
+            "data",
+            "kelola",
+            "pribadi"
+          ],
+          "is_relevant": 0
+        },
+        {
+          "rank": 5,
+          "document_id": 156,
+          "title": "Pengembangan Lahan Hutan Gambut untuk Masyarakat Adat Kalimantan",
+          "similarity_score": 0.032898789137092585,
+          "content_score": 0.032898789137092585,
+          "metadata_score": 0.0,
+          "match_type": "content",
+          "matched_terms": [
+            "data",
+            "kelola"
+          ],
+          "is_relevant": 0
+        }
+      ]
+    },
+    {
+      "query_id": "Q03",
+      "query_text": "perbaikan proses bisnis pengiriman logistik bpmn",
+      "query_type": "main",
+      "total_relevant_in_corpus": 1,
+      "retrieved_count": 5,
+      "tp_count": 1,
+      "precision_at_5": 0.2,
+      "recall_at_5": 1.0,
+      "f1_at_5": 0.3333,
+      "average_precision_at_5": 1.0,
+      "first_relevant_rank": 1,
+      "reciprocal_rank": 1.0,
+      "latency_ms": 66.53,
+      "ranked_items": [
+        {
+          "rank": 1,
+          "document_id": 240,
+          "title": "Solusi Strategis Mitra Pembangunan Hijau di Quartal 4 Tahun 2025",
+          "similarity_score": 0.27825987441274747,
+          "content_score": 0.27825987441274747,
+          "metadata_score": 0.0,
+          "match_type": "content",
+          "matched_terms": [
+            "baik",
+            "bisnis",
+            "bpmn",
+            "kirim",
+            "logistik",
+            "proses"
+          ],
+          "is_relevant": 1
+        },
+        {
+          "rank": 2,
+          "document_id": 156,
+          "title": "Pengembangan Lahan Hutan Gambut untuk Masyarakat Adat Kalimantan",
+          "similarity_score": 0.058097258972252416,
+          "content_score": 0.058097258972252416,
+          "metadata_score": 0.0,
+          "match_type": "content",
+          "matched_terms": [
+            "baik",
+            "bisnis",
+            "proses"
+          ],
+          "is_relevant": 0
+        },
+        {
+          "rank": 3,
+          "document_id": 238,
+          "title": "Ringkasan Jumlah Komoditas di Wilayah Indonesia Bagian Timur pada Bencana Karhutla",
+          "similarity_score": 0.04673417074850176,
+          "content_score": 0.04673417074850176,
+          "metadata_score": 0.0,
+          "match_type": "content",
+          "matched_terms": [
+            "baik",
+            "bisnis",
+            "kirim",
+            "proses"
+          ],
+          "is_relevant": 0
+        },
+        {
+          "rank": 4,
+          "document_id": 297,
+          "title": "[SOP] Pengeluaran dan Template Budgeting untuk Pelaksanaan Acara Non-Formal pada Tahun 2026 di Yayasan Madani",
+          "similarity_score": 0.03692857525732567,
+          "content_score": 0.03692857525732567,
+          "metadata_score": 0.0,
+          "match_type": "content",
+          "matched_terms": [
+            "baik",
+            "bisnis",
+            "proses"
+          ],
+          "is_relevant": 0
+        },
+        {
+          "rank": 5,
+          "document_id": 364,
+          "title": "Pengembangan Lahan Hutan dan Lahan Gambut untuk Masyarakat Adat Sumatera",
+          "similarity_score": 0.005089974928124762,
+          "content_score": 0.005089974928124762,
+          "metadata_score": 0.0,
+          "match_type": "content",
+          "matched_terms": [
+            "proses"
+          ],
+          "is_relevant": 0
+        }
+      ]
+    },
+    {
+      "query_id": "Q04",
+      "query_text": "katalog informasi akun komunitas game efootball",
+      "query_type": "main",
+      "total_relevant_in_corpus": 1,
+      "retrieved_count": 5,
+      "tp_count": 1,
+      "precision_at_5": 0.2,
+      "recall_at_5": 1.0,
+      "f1_at_5": 0.3333,
+      "average_precision_at_5": 1.0,
+      "first_relevant_rank": 1,
+      "reciprocal_rank": 1.0,
+      "latency_ms": 116.64,
+      "ranked_items": [
+        {
+          "rank": 1,
+          "document_id": 297,
+          "title": "[SOP] Pengeluaran dan Template Budgeting untuk Pelaksanaan Acara Non-Formal pada Tahun 2026 di Yayasan Madani",
+          "similarity_score": 0.40003056478425514,
+          "content_score": 0.40003056478425514,
+          "metadata_score": 0.0,
+          "match_type": "content",
+          "matched_terms": [
+            "akun",
+            "efootball",
+            "game",
+            "informasi",
+            "katalog",
+            "komunitas"
+          ],
+          "is_relevant": 1
+        },
+        {
+          "rank": 2,
+          "document_id": 156,
+          "title": "Pengembangan Lahan Hutan Gambut untuk Masyarakat Adat Kalimantan",
+          "similarity_score": 0.027938079955989643,
+          "content_score": 0.027938079955989643,
+          "metadata_score": 0.0,
+          "match_type": "content",
+          "matched_terms": [
+            "informasi",
+            "komunitas"
+          ],
+          "is_relevant": 0
+        },
+        {
+          "rank": 3,
+          "document_id": 364,
+          "title": "Pengembangan Lahan Hutan dan Lahan Gambut untuk Masyarakat Adat Sumatera",
+          "similarity_score": 0.019699965896239003,
+          "content_score": 0.019699965896239003,
+          "metadata_score": 0.0,
+          "match_type": "content",
+          "matched_terms": [
+            "akun",
+            "informasi"
+          ],
+          "is_relevant": 0
+        },
+        {
+          "rank": 4,
+          "document_id": 238,
+          "title": "Ringkasan Jumlah Komoditas di Wilayah Indonesia Bagian Timur pada Bencana Karhutla",
+          "similarity_score": 0.01604663602953856,
+          "content_score": 0.01604663602953856,
+          "metadata_score": 0.0,
+          "match_type": "content",
+          "matched_terms": [
+            "akun",
+            "informasi"
+          ],
+          "is_relevant": 0
+        },
+        {
+          "rank": 5,
+          "document_id": 240,
+          "title": "Solusi Strategis Mitra Pembangunan Hijau di Quartal 4 Tahun 2025",
+          "similarity_score": 0.007329427502979345,
+          "content_score": 0.007329427502979345,
+          "metadata_score": 0.0,
+          "match_type": "content",
+          "matched_terms": [
+            "informasi"
+          ],
+          "is_relevant": 0
+        }
+      ]
+    },
+    {
+      "query_id": "Q05",
+      "query_text": "skenario pengujian validitas black box testing admin",
+      "query_type": "main",
+      "total_relevant_in_corpus": 2,
+      "retrieved_count": 5,
+      "tp_count": 2,
+      "precision_at_5": 0.4,
+      "recall_at_5": 1.0,
+      "f1_at_5": 0.5714,
+      "average_precision_at_5": 0.8333,
+      "first_relevant_rank": 1,
+      "reciprocal_rank": 1.0,
+      "latency_ms": 92.47,
+      "ranked_items": [
+        {
+          "rank": 1,
+          "document_id": 364,
+          "title": "Pengembangan Lahan Hutan dan Lahan Gambut untuk Masyarakat Adat Sumatera",
+          "similarity_score": 0.09279744775604958,
+          "content_score": 0.09279744775604958,
+          "metadata_score": 0.0,
+          "match_type": "content",
+          "matched_terms": [
+            "admin",
+            "black",
+            "box",
+            "skenario",
+            "testing",
+            "uji",
+            "validitas"
+          ],
+          "is_relevant": 1
+        },
+        {
+          "rank": 2,
+          "document_id": 238,
+          "title": "Ringkasan Jumlah Komoditas di Wilayah Indonesia Bagian Timur pada Bencana Karhutla",
+          "similarity_score": 0.08487518450603837,
+          "content_score": 0.08487518450603837,
+          "metadata_score": 0.0,
+          "match_type": "content",
+          "matched_terms": [
+            "admin",
+            "skenario",
+            "testing",
+            "uji"
+          ],
+          "is_relevant": 0
+        },
+        {
+          "rank": 3,
+          "document_id": 156,
+          "title": "Pengembangan Lahan Hutan Gambut untuk Masyarakat Adat Kalimantan",
+          "similarity_score": 0.071643679749774,
+          "content_score": 0.071643679749774,
+          "metadata_score": 0.0,
+          "match_type": "content",
+          "matched_terms": [
+            "admin",
+            "black",
+            "box",
+            "skenario",
+            "testing",
+            "uji"
+          ],
+          "is_relevant": 1
+        },
+        {
+          "rank": 4,
+          "document_id": 297,
+          "title": "[SOP] Pengeluaran dan Template Budgeting untuk Pelaksanaan Acara Non-Formal pada Tahun 2026 di Yayasan Madani",
+          "similarity_score": 0.049640113157315285,
+          "content_score": 0.049640113157315285,
+          "metadata_score": 0.0,
+          "match_type": "content",
+          "matched_terms": [
+            "admin",
+            "testing",
+            "uji"
+          ],
+          "is_relevant": 0
+        },
+        {
+          "rank": 5,
+          "document_id": 240,
+          "title": "Solusi Strategis Mitra Pembangunan Hijau di Quartal 4 Tahun 2025",
+          "similarity_score": 0.012167836246528205,
+          "content_score": 0.012167836246528205,
+          "metadata_score": 0.0,
+          "match_type": "content",
+          "matched_terms": [
+            "admin",
+            "testing",
+            "uji",
+            "validitas"
+          ],
+          "is_relevant": 0
+        }
+      ]
+    },
+    {
+      "query_id": "Q06",
+      "query_text": "pengukuran kemudahan penggunaan system usability scale",
+      "query_type": "main",
+      "total_relevant_in_corpus": 3,
+      "retrieved_count": 5,
+      "tp_count": 3,
+      "precision_at_5": 0.6,
+      "recall_at_5": 1.0,
+      "f1_at_5": 0.75,
+      "average_precision_at_5": 0.9167,
+      "first_relevant_rank": 1,
+      "reciprocal_rank": 1.0,
+      "latency_ms": 90.51,
+      "ranked_items": [
+        {
+          "rank": 1,
+          "document_id": 369,
+          "title": "Hasil Analisis dan Pengembangan",
+          "similarity_score": 0.2279009016168045,
+          "content_score": 0.2279009016168045,
+          "metadata_score": 0.0,
+          "match_type": "content",
+          "matched_terms": [
+            "scale",
+            "system",
+            "usability"
+          ],
+          "is_relevant": 1
+        },
+        {
+          "rank": 2,
+          "document_id": 156,
+          "title": "Pengembangan Lahan Hutan Gambut untuk Masyarakat Adat Kalimantan",
+          "similarity_score": 0.12921133078324187,
+          "content_score": 0.12921133078324187,
+          "metadata_score": 0.0,
+          "match_type": "content",
+          "matched_terms": [
+            "guna",
+            "mudah",
+            "scale",
+            "system",
+            "ukur",
+            "usability"
+          ],
+          "is_relevant": 1
+        },
+        {
+          "rank": 3,
+          "document_id": 297,
+          "title": "[SOP] Pengeluaran dan Template Budgeting untuk Pelaksanaan Acara Non-Formal pada Tahun 2026 di Yayasan Madani",
+          "similarity_score": 0.07549373979151092,
+          "content_score": 0.07549373979151092,
+          "metadata_score": 0.0,
+          "match_type": "content",
+          "matched_terms": [
+            "guna",
+            "mudah",
+            "system"
+          ],
+          "is_relevant": 0
+        },
+        {
+          "rank": 4,
+          "document_id": 240,
+          "title": "Solusi Strategis Mitra Pembangunan Hijau di Quartal 4 Tahun 2025",
+          "similarity_score": 0.0625310971238289,
+          "content_score": 0.0625310971238289,
+          "metadata_score": 0.0,
+          "match_type": "content",
+          "matched_terms": [
+            "guna",
+            "scale",
+            "system",
+            "ukur",
+            "usability"
+          ],
+          "is_relevant": 1
+        },
+        {
+          "rank": 5,
+          "document_id": 238,
+          "title": "Ringkasan Jumlah Komoditas di Wilayah Indonesia Bagian Timur pada Bencana Karhutla",
+          "similarity_score": 0.04241887483999696,
+          "content_score": 0.04241887483999696,
+          "metadata_score": 0.0,
+          "match_type": "content",
+          "matched_terms": [
+            "guna",
+            "usability"
+          ],
+          "is_relevant": 0
+        }
+      ]
+    },
+    {
+      "query_id": "Q07",
+      "query_text": "algoritma tf-idf dan cosine similarity pencarian dokumen",
+      "query_type": "main",
+      "total_relevant_in_corpus": 1,
+      "retrieved_count": 4,
+      "tp_count": 1,
+      "precision_at_5": 0.2,
+      "recall_at_5": 1.0,
+      "f1_at_5": 0.3333,
+      "average_precision_at_5": 1.0,
+      "first_relevant_rank": 1,
+      "reciprocal_rank": 1.0,
+      "latency_ms": 140.63,
+      "ranked_items": [
+        {
+          "rank": 1,
+          "document_id": 156,
+          "title": "Pengembangan Lahan Hutan Gambut untuk Masyarakat Adat Kalimantan",
+          "similarity_score": 0.2644974183840202,
+          "content_score": 0.25707560366462984,
+          "metadata_score": 0.0333,
+          "match_type": "both",
+          "matched_terms": [
+            "algoritma",
+            "cari",
+            "cosine",
+            "dokumen",
+            "idf",
+            "similarity",
+            "tf"
+          ],
+          "is_relevant": 1
+        },
+        {
+          "rank": 2,
+          "document_id": 364,
+          "title": "Pengembangan Lahan Hutan dan Lahan Gambut untuk Masyarakat Adat Sumatera",
+          "similarity_score": 0.1392472493824185,
+          "content_score": 0.11867717463848065,
+          "metadata_score": 0.0778,
+          "match_type": "both",
+          "matched_terms": [
+            "cari",
+            "dokumen"
+          ],
+          "is_relevant": 0
+        },
+        {
+          "rank": 3,
+          "document_id": 297,
+          "title": "[SOP] Pengeluaran dan Template Budgeting untuk Pelaksanaan Acara Non-Formal pada Tahun 2026 di Yayasan Madani",
+          "similarity_score": 0.04053807163275751,
+          "content_score": 0.007456600114576339,
+          "metadata_score": 0.1111,
+          "match_type": "both",
+          "matched_terms": [
+            "cari",
+            "dokumen"
+          ],
+          "is_relevant": 0
+        },
+        {
+          "rank": 4,
+          "document_id": 238,
+          "title": "Ringkasan Jumlah Komoditas di Wilayah Indonesia Bagian Timur pada Bencana Karhutla",
+          "similarity_score": 0.0018996781371668273,
+          "content_score": 0.0018996781371668273,
+          "metadata_score": 0.0,
+          "match_type": "content",
+          "matched_terms": [
+            "dokumen"
+          ],
+          "is_relevant": 0
+        }
+      ]
+    },
+    {
+      "query_id": "Q08",
+      "query_text": "use case diagram dan perancangan skenario pendaftaran",
+      "query_type": "main",
+      "total_relevant_in_corpus": 2,
+      "retrieved_count": 5,
+      "tp_count": 2,
+      "precision_at_5": 0.4,
+      "recall_at_5": 1.0,
+      "f1_at_5": 0.5714,
+      "average_precision_at_5": 1.0,
+      "first_relevant_rank": 1,
+      "reciprocal_rank": 1.0,
+      "latency_ms": 72.84,
+      "ranked_items": [
+        {
+          "rank": 1,
+          "document_id": 238,
+          "title": "Ringkasan Jumlah Komoditas di Wilayah Indonesia Bagian Timur pada Bencana Karhutla",
+          "similarity_score": 0.12155621793543857,
+          "content_score": 0.12155621793543857,
+          "metadata_score": 0.0,
+          "match_type": "content",
+          "matched_terms": [
+            "case",
+            "daftar",
+            "diagram",
+            "skenario",
+            "use"
+          ],
+          "is_relevant": 1
+        },
+        {
+          "rank": 2,
+          "document_id": 156,
+          "title": "Pengembangan Lahan Hutan Gambut untuk Masyarakat Adat Kalimantan",
+          "similarity_score": 0.09866548969044674,
+          "content_score": 0.09866548969044674,
+          "metadata_score": 0.0,
+          "match_type": "content",
+          "matched_terms": [
+            "ancang",
+            "case",
+            "daftar",
+            "diagram",
+            "skenario",
+            "use"
+          ],
+          "is_relevant": 1
+        },
+        {
+          "rank": 3,
+          "document_id": 297,
+          "title": "[SOP] Pengeluaran dan Template Budgeting untuk Pelaksanaan Acara Non-Formal pada Tahun 2026 di Yayasan Madani",
+          "similarity_score": 0.06867614151816047,
+          "content_score": 0.0464195743842898,
+          "metadata_score": 0.0778,
+          "match_type": "both",
+          "matched_terms": [
+            "ancang",
+            "case",
+            "daftar",
+            "diagram",
+            "use"
+          ],
+          "is_relevant": 0
+        },
+        {
+          "rank": 4,
+          "document_id": 364,
+          "title": "Pengembangan Lahan Hutan dan Lahan Gambut untuk Masyarakat Adat Sumatera",
+          "similarity_score": 0.06268558483859363,
+          "content_score": 0.040285856734783486,
+          "metadata_score": 0.0778,
+          "match_type": "both",
+          "matched_terms": [
+            "daftar",
+            "skenario"
+          ],
+          "is_relevant": 0
+        },
+        {
+          "rank": 5,
+          "document_id": 240,
+          "title": "Solusi Strategis Mitra Pembangunan Hijau di Quartal 4 Tahun 2025",
+          "similarity_score": 0.051311575851962124,
+          "content_score": 0.051311575851962124,
+          "metadata_score": 0.0,
+          "match_type": "content",
+          "matched_terms": [
+            "ancang",
+            "daftar",
+            "diagram"
+          ],
+          "is_relevant": 0
+        }
+      ]
+    },
+    {
+      "query_id": "Q09",
+      "query_text": "analisis risiko pengujian perangkat lunak risk based testing",
+      "query_type": "main",
+      "total_relevant_in_corpus": 1,
+      "retrieved_count": 5,
+      "tp_count": 1,
+      "precision_at_5": 0.2,
+      "recall_at_5": 1.0,
+      "f1_at_5": 0.3333,
+      "average_precision_at_5": 1.0,
+      "first_relevant_rank": 1,
+      "reciprocal_rank": 1.0,
+      "latency_ms": 87.54,
+      "ranked_items": [
+        {
+          "rank": 1,
+          "document_id": 238,
+          "title": "Ringkasan Jumlah Komoditas di Wilayah Indonesia Bagian Timur pada Bencana Karhutla",
+          "similarity_score": 0.12803881867330863,
+          "content_score": 0.12803881867330863,
+          "metadata_score": 0.0,
+          "match_type": "content",
+          "matched_terms": [
+            "analisis",
+            "based",
+            "risiko",
+            "risk",
+            "testing",
+            "uji"
+          ],
+          "is_relevant": 1
+        },
+        {
+          "rank": 2,
+          "document_id": 297,
+          "title": "[SOP] Pengeluaran dan Template Budgeting untuk Pelaksanaan Acara Non-Formal pada Tahun 2026 di Yayasan Madani",
+          "similarity_score": 0.052140730644902517,
+          "content_score": 0.052140730644902517,
+          "metadata_score": 0.0,
+          "match_type": "content",
+          "matched_terms": [
+            "analisis",
+            "lunak",
+            "perangkat",
+            "risiko",
+            "testing",
+            "uji"
+          ],
+          "is_relevant": 0
+        },
+        {
+          "rank": 3,
+          "document_id": 156,
+          "title": "Pengembangan Lahan Hutan Gambut untuk Masyarakat Adat Kalimantan",
+          "similarity_score": 0.048938557906773955,
+          "content_score": 0.048938557906773955,
+          "metadata_score": 0.0,
+          "match_type": "content",
+          "matched_terms": [
+            "analisis",
+            "based",
+            "lunak",
+            "perangkat",
+            "testing",
+            "uji"
+          ],
+          "is_relevant": 0
+        },
+        {
+          "rank": 4,
+          "document_id": 369,
+          "title": "Hasil Analisis dan Pengembangan",
+          "similarity_score": 0.0399343169463422,
+          "content_score": 0.01699088418317757,
+          "metadata_score": 0.0778,
+          "match_type": "both",
+          "matched_terms": [
+            "analisis",
+            "based",
+            "testing"
+          ],
+          "is_relevant": 0
+        },
+        {
+          "rank": 5,
+          "document_id": 240,
+          "title": "Solusi Strategis Mitra Pembangunan Hijau di Quartal 4 Tahun 2025",
+          "similarity_score": 0.03028773721607262,
+          "content_score": 0.03028773721607262,
+          "metadata_score": 0.0,
+          "match_type": "content",
+          "matched_terms": [
+            "analisis",
+            "based",
+            "risiko",
+            "testing",
+            "uji"
+          ],
+          "is_relevant": 0
+        }
+      ]
+    },
+    {
+      "query_id": "Q10",
+      "query_text": "dashboard kpi dan pelacakan status pengiriman barang real time",
+      "query_type": "main",
+      "total_relevant_in_corpus": 1,
+      "retrieved_count": 5,
+      "tp_count": 1,
+      "precision_at_5": 0.2,
+      "recall_at_5": 1.0,
+      "f1_at_5": 0.3333,
+      "average_precision_at_5": 1.0,
+      "first_relevant_rank": 1,
+      "reciprocal_rank": 1.0,
+      "latency_ms": 75.54,
+      "ranked_items": [
+        {
+          "rank": 1,
+          "document_id": 240,
+          "title": "Solusi Strategis Mitra Pembangunan Hijau di Quartal 4 Tahun 2025",
+          "similarity_score": 0.253680653092765,
+          "content_score": 0.253680653092765,
+          "metadata_score": 0.0,
+          "match_type": "content",
+          "matched_terms": [
+            "barang",
+            "dashboard",
+            "kirim",
+            "kpi",
+            "lacak",
+            "real",
+            "status",
+            "time"
+          ],
+          "is_relevant": 1
+        },
+        {
+          "rank": 2,
+          "document_id": 364,
+          "title": "Pengembangan Lahan Hutan dan Lahan Gambut untuk Masyarakat Adat Sumatera",
+          "similarity_score": 0.03163787301378546,
+          "content_score": 0.012802137803068004,
+          "metadata_score": 0.0636,
+          "match_type": "both",
+          "matched_terms": [
+            "dashboard"
+          ],
+          "is_relevant": 0
+        },
+        {
+          "rank": 3,
+          "document_id": 238,
+          "title": "Ringkasan Jumlah Komoditas di Wilayah Indonesia Bagian Timur pada Bencana Karhutla",
+          "similarity_score": 0.029289224900244354,
+          "content_score": 0.029289224900244354,
+          "metadata_score": 0.0,
+          "match_type": "content",
+          "matched_terms": [
+            "kirim",
+            "status"
+          ],
+          "is_relevant": 0
+        },
+        {
+          "rank": 4,
+          "document_id": 297,
+          "title": "[SOP] Pengeluaran dan Template Budgeting untuk Pelaksanaan Acara Non-Formal pada Tahun 2026 di Yayasan Madani",
+          "similarity_score": 0.02529372154471017,
+          "content_score": 0.006334585434806276,
+          "metadata_score": 0.0636,
+          "match_type": "both",
+          "matched_terms": [
+            "status"
+          ],
+          "is_relevant": 0
+        },
+        {
+          "rank": 5,
+          "document_id": 369,
+          "title": "Hasil Analisis dan Pengembangan",
+          "similarity_score": 0.02148096603754652,
+          "content_score": 0.0024476675340970883,
+          "metadata_score": 0.0636,
+          "match_type": "both",
+          "matched_terms": [
+            "status",
+            "time"
+          ],
+          "is_relevant": 0
+        }
+      ]
+    },
+    {
+      "query_id": "Q11",
+      "query_text": "analisis kelayakan proyek sistem informasi dan work breakdown structure",
+      "query_type": "main",
+      "total_relevant_in_corpus": 1,
+      "retrieved_count": 5,
+      "tp_count": 1,
+      "precision_at_5": 0.2,
+      "recall_at_5": 1.0,
+      "f1_at_5": 0.3333,
+      "average_precision_at_5": 1.0,
+      "first_relevant_rank": 1,
+      "reciprocal_rank": 1.0,
+      "latency_ms": 104.37,
+      "ranked_items": [
+        {
+          "rank": 1,
+          "document_id": 297,
+          "title": "[SOP] Pengeluaran dan Template Budgeting untuk Pelaksanaan Acara Non-Formal pada Tahun 2026 di Yayasan Madani",
+          "similarity_score": 0.2543721745809399,
+          "content_score": 0.23837811499585282,
+          "metadata_score": 0.07,
+          "match_type": "both",
+          "matched_terms": [
+            "analisis",
+            "breakdown",
+            "informasi",
+            "layak",
+            "proyek",
+            "sistem",
+            "structure",
+            "work"
+          ],
+          "is_relevant": 1
+        },
+        {
+          "rank": 2,
+          "document_id": 156,
+          "title": "Pengembangan Lahan Hutan Gambut untuk Masyarakat Adat Kalimantan",
+          "similarity_score": 0.1554273763001463,
+          "content_score": 0.1554273763001463,
+          "metadata_score": 0.0,
+          "match_type": "content",
+          "matched_terms": [
+            "analisis",
+            "informasi",
+            "layak",
+            "sistem"
+          ],
+          "is_relevant": 0
+        },
+        {
+          "rank": 3,
+          "document_id": 364,
+          "title": "Pengembangan Lahan Hutan dan Lahan Gambut untuk Masyarakat Adat Sumatera",
+          "similarity_score": 0.06922418252797005,
+          "content_score": 0.049258613409571037,
+          "metadata_score": 0.07,
+          "match_type": "both",
+          "matched_terms": [
+            "informasi",
+            "sistem"
+          ],
+          "is_relevant": 0
+        },
+        {
+          "rank": 4,
+          "document_id": 369,
+          "title": "Hasil Analisis dan Pengembangan",
+          "similarity_score": 0.06495654082939586,
+          "content_score": 0.02396298625197897,
+          "metadata_score": 0.14,
+          "match_type": "both",
+          "matched_terms": [
+            "analisis",
+            "structure",
+            "work"
+          ],
+          "is_relevant": 0
+        },
+        {
+          "rank": 5,
+          "document_id": 240,
+          "title": "Solusi Strategis Mitra Pembangunan Hijau di Quartal 4 Tahun 2025",
+          "similarity_score": 0.0581136063624967,
+          "content_score": 0.0581136063624967,
+          "metadata_score": 0.0,
+          "match_type": "content",
+          "matched_terms": [
+            "analisis",
+            "informasi",
+            "proyek",
+            "sistem"
+          ],
+          "is_relevant": 0
+        }
+      ]
+    },
+    {
+      "query_id": "Q12",
+      "query_text": "validitas psikometrik reliabilitas cronbach alpha kuesioner",
+      "query_type": "main",
+      "total_relevant_in_corpus": 1,
+      "retrieved_count": 5,
+      "tp_count": 1,
+      "precision_at_5": 0.2,
+      "recall_at_5": 1.0,
+      "f1_at_5": 0.3333,
+      "average_precision_at_5": 1.0,
+      "first_relevant_rank": 1,
+      "reciprocal_rank": 1.0,
+      "latency_ms": 72.88,
+      "ranked_items": [
+        {
+          "rank": 1,
+          "document_id": 369,
+          "title": "Hasil Analisis dan Pengembangan",
+          "similarity_score": 0.0114369835346383,
+          "content_score": 0.0114369835346383,
+          "metadata_score": 0.0,
+          "match_type": "content",
+          "matched_terms": [
+            "alpha",
+            "cronbach"
+          ],
+          "is_relevant": 1
+        },
+        {
+          "rank": 2,
+          "document_id": 364,
+          "title": "Pengembangan Lahan Hutan dan Lahan Gambut untuk Masyarakat Adat Sumatera",
+          "similarity_score": 0.005636445594075961,
+          "content_score": 0.005636445594075961,
+          "metadata_score": 0.0,
+          "match_type": "content",
+          "matched_terms": [
+            "validitas"
+          ],
+          "is_relevant": 0
+        },
+        {
+          "rank": 3,
+          "document_id": 297,
+          "title": "[SOP] Pengeluaran dan Template Budgeting untuk Pelaksanaan Acara Non-Formal pada Tahun 2026 di Yayasan Madani",
+          "similarity_score": 0.004184713813441858,
+          "content_score": 0.004184713813441858,
+          "metadata_score": 0.0,
+          "match_type": "content",
+          "matched_terms": [
+            "reliabilitas"
+          ],
+          "is_relevant": 0
+        },
+        {
+          "rank": 4,
+          "document_id": 240,
+          "title": "Solusi Strategis Mitra Pembangunan Hijau di Quartal 4 Tahun 2025",
+          "similarity_score": 0.0024586214471786307,
+          "content_score": 0.0024586214471786307,
+          "metadata_score": 0.0,
+          "match_type": "content",
+          "matched_terms": [
+            "validitas"
+          ],
+          "is_relevant": 0
+        },
+        {
+          "rank": 5,
+          "document_id": 156,
+          "title": "Pengembangan Lahan Hutan Gambut untuk Masyarakat Adat Kalimantan",
+          "similarity_score": 0.001665266782928782,
+          "content_score": 0.001665266782928782,
+          "metadata_score": 0.0,
+          "match_type": "content",
+          "matched_terms": [
+            "kuesioner"
+          ],
+          "is_relevant": 0
+        }
+      ]
+    },
+    {
+      "query_id": "Q13",
+      "query_text": "konservasi keanekaragaman hayati dan restorasi lahan gambut",
+      "query_type": "negative",
+      "total_relevant_in_corpus": 0,
+      "retrieved_count": 2,
+      "tp_count": 0,
+      "precision_at_5": 0.0,
+      "recall_at_5": 0.0,
+      "f1_at_5": 0.0,
+      "average_precision_at_5": 0.0,
+      "first_relevant_rank": null,
+      "reciprocal_rank": 0.0,
+      "latency_ms": 122.15,
+      "ranked_items": [
+        {
+          "rank": 1,
+          "document_id": 364,
+          "title": "Pengembangan Lahan Hutan dan Lahan Gambut untuk Masyarakat Adat Sumatera",
+          "similarity_score": 0.09774976834910952,
+          "content_score": 0.008516228955065411,
+          "metadata_score": 0.3,
+          "match_type": "both",
+          "matched_terms": [
+            "gambut",
+            "lahan"
+          ],
+          "is_relevant": 0
+        },
+        {
+          "rank": 2,
+          "document_id": 156,
+          "title": "Pengembangan Lahan Hutan Gambut untuk Masyarakat Adat Kalimantan",
+          "similarity_score": 0.0631761754934669,
+          "content_score": 0.003378910099432875,
+          "metadata_score": 0.2,
+          "match_type": "both",
+          "matched_terms": [
+            "gambut",
+            "lahan"
+          ],
+          "is_relevant": 0
+        }
+      ]
+    }
+  ]
+}

@@ -14,5 +14,7 @@ uploads_test/
 .DS_Store
 .vscode/
 backend/backups/
+backups/
+scratch/
 backup_*.sql
 *.sql.bak
