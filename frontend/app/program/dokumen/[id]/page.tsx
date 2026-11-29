@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useMemo, Suspense } from "react";
 import Link from "next/link";
-import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useParams, useRouter, useSearchParams, notFound } from "next/navigation";
 import { useAuth, isAdminEquivalent, isStaff } from "@/lib/auth";
 import {
   ProtectedRoute,
@@ -96,6 +96,7 @@ function DocumentDetailContent() {
   const [document, setDocument] = useState<DocumentItem | null>(null);
   const [isLoading, setIsLoading] = useState(!isInvalidId);
   const [fetchError, setFetchError] = useState<string | null>(null);
+  const [isNotFound, setIsNotFound] = useState(isInvalidId);
 
   const error = isInvalidId ? "ID dokumen tidak valid." : fetchError;
 
@@ -117,6 +118,7 @@ function DocumentDetailContent() {
   // Fetch document by ID
   useEffect(() => {
     if (isInvalidId || !documentId) {
+      setIsNotFound(true);
       return;
     }
 
@@ -129,6 +131,10 @@ function DocumentDetailContent() {
         if (isMounted) setDocument(data);
       } catch (err) {
         if (!isMounted) return;
+        if (err instanceof ApiClientError && err.status === 404) {
+          setIsNotFound(true);
+          return;
+        }
         setFetchError(
           err instanceof ApiClientError
             ? err.message
@@ -211,6 +217,10 @@ function DocumentDetailContent() {
 
   const uploaderInitial =
     document?.uploader.full_name?.charAt(0).toUpperCase() || "M";
+
+  if (isNotFound) {
+    notFound();
+  }
 
   return (
     <ProtectedRoute>

@@ -28,6 +28,7 @@ const CANONICAL_ACTIONS = Object.freeze([
   'DOCUMENT_RESTORED',
   'DOCUMENT_PHOTOS_ADDED',
   'DOCUMENT_PHOTO_DELETED',
+  'DOCUMENT_FILE_REPLACED',
 ]);
 
 /**
@@ -80,6 +81,14 @@ const METADATA_ALLOWLIST_BY_ACTION = Object.freeze({
     'document_id',
     'photo_id',
     'file_name',
+  ]),
+  DOCUMENT_FILE_REPLACED: Object.freeze([
+    'document_id',
+    'title',
+    'old_file_name',
+    'new_file_name',
+    'new_file_size',
+    'new_file_type',
   ]),
 });
 

@@ -299,6 +299,7 @@ runTest('CANONICAL_ACTIONS catalog contains exact 5 document lifecycle events', 
     'DOCUMENT_RESTORED',
     'DOCUMENT_PHOTOS_ADDED',
     'DOCUMENT_PHOTO_DELETED',
+    'DOCUMENT_FILE_REPLACED',
   ];
   assert.deepStrictEqual([...CANONICAL_ACTIONS], expectedActions);
 });

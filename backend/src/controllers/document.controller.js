@@ -285,6 +285,31 @@ async function reindexDocument(req, res, next) {
 }
 
 /**
+ * PUT /api/documents/:id/file
+ * Replaces the physical file of an existing document in-place (Admin & Super Admin only).
+ */
+async function replaceDocumentFile(req, res, next) {
+  try {
+    const documentId = parseInt(req.params.id, 10);
+    const result = await documentService.replaceDocumentFile({
+      documentId,
+      user: req.user ? { ...(req.authSafeUser || {}), ...req.user } : (req.authSafeUser || null),
+      file: req.file,
+      requestContext: {
+        ip: req.ip,
+        userAgent: req.headers['user-agent'],
+      },
+    });
+
+    res.status(200).json({
+      data: result,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
  * GET /api/documents/search
  */
 async function searchDocuments(req, res, next) {
@@ -506,5 +531,6 @@ module.exports = {
   deleteDocument,
   restoreDocument,
   reindexDocument,
+  replaceDocumentFile,
   suggestDescription,
 };

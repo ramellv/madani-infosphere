@@ -156,6 +156,17 @@ export interface DocumentUpdateResponse {
   message: string;
 }
 
+export interface DocumentFileReplacementResponse {
+  document_id: number;
+  file_name: string;
+  file_size: number;
+  file_type: string;
+  index_status: DocumentIndexStatus;
+  reindex_result?: any;
+  reindex_error?: string | null;
+  message: string;
+}
+
 export interface DocumentDeleteResponse {
   document_id: number;
   message: string;

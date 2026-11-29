@@ -19,6 +19,7 @@ import type {
   DocumentUploadResponse,
   DocumentUpdatePayload,
   DocumentUpdateResponse,
+  DocumentFileReplacementResponse,
   DocumentDeleteResponse,
   TrashListResponse,
   TrashFilterParams,
@@ -69,9 +70,32 @@ export class ApiClientError extends Error {
   }
 }
 
-const API_BASE_URL = (
-  process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:4000"
-).replace(/\/+$/, "");
+const rawBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL;
+export const API_BASE_URL = (rawBaseUrl !== undefined ? rawBaseUrl.trim() : "").replace(/\/+$/, "");
+
+/**
+ * Normalizes and builds the target API URL.
+ * - Preserves absolute URLs (starting with http:// or https://) untouched.
+ * - When API_BASE_URL is empty, resolves to clean same-origin relative path (e.g. '/api/auth/login').
+ * - Prevents duplicate '/api/api/...' if both base URL and endpoint contain '/api'.
+ */
+export function buildApiUrl(endpoint: string): string {
+  if (endpoint.startsWith("http://") || endpoint.startsWith("https://")) {
+    return endpoint;
+  }
+
+  const cleanEndpoint = endpoint.startsWith("/") ? endpoint : `/${endpoint}`;
+
+  if (!API_BASE_URL) {
+    return cleanEndpoint;
+  }
+
+  if (API_BASE_URL.endsWith("/api") && cleanEndpoint.startsWith("/api")) {
+    return `${API_BASE_URL.slice(0, -4)}${cleanEndpoint}`;
+  }
+
+  return `${API_BASE_URL}${cleanEndpoint}`;
+}
 
 /**
  * In-memory access token storage (Security requirement: never store in localStorage/sessionStorage)
@@ -218,7 +242,7 @@ export async function executeSingleFlightRefresh(): Promise<{ user: AuthUser }> 
         }
       }
 
-      const url = `${API_BASE_URL}/api/auth/refresh`;
+      const url = buildApiUrl("/api/auth/refresh");
       let response: Response;
       try {
         response = await fetch(url, {
@@ -314,9 +338,7 @@ export async function apiRequest<T>(
   endpoint: string,
   options: RequestOptions = {}
 ): Promise<T> {
-  const url = endpoint.startsWith("http")
-    ? endpoint
-    : `${API_BASE_URL}${endpoint.startsWith("/") ? "" : "/"}${endpoint}`;
+  const url = buildApiUrl(endpoint);
 
   const isFormData = typeof FormData !== "undefined" && options.body instanceof FormData;
 
@@ -852,7 +874,7 @@ export const documentApi = {
    * Safe document file download helper
    */
   async downloadDocument(id: number, fallbackFileName?: string | null): Promise<void> {
-    const url = `${API_BASE_URL}/api/documents/${id}/download`;
+    const url = buildApiUrl(`/api/documents/${id}/download`);
     const response = await apiBinaryRequest(url, { method: "GET" });
 
     if (!response.ok) {
@@ -901,7 +923,7 @@ export const documentApi = {
    * Does NOT create an Object URL; Object URL lifecycle is managed by consumer components.
    */
   async getDocumentPreviewBlob(id: number): Promise<Blob> {
-    const url = `${API_BASE_URL}/api/documents/${id}/preview`;
+    const url = buildApiUrl(`/api/documents/${id}/preview`);
     const response = await apiBinaryRequest(url, { method: "GET" });
 
     if (!response.ok) {
@@ -968,7 +990,7 @@ export const documentApi = {
    * Handles 401 unauthorized session expiration via notifyUnauthorized.
    */
   async getDocumentPhotoBlob(documentId: number, photoId: number): Promise<Blob> {
-    const url = `${API_BASE_URL}/api/documents/${documentId}/photos/${photoId}`;
+    const url = buildApiUrl(`/api/documents/${documentId}/photos/${photoId}`);
     const response = await apiBinaryRequest(url, { method: "GET" });
 
     if (!response.ok) {
@@ -1034,6 +1056,41 @@ export const documentApi = {
       `/api/documents/${documentId}/photos/${photoId}`,
       {
         method: "DELETE",
+      }
+    );
+  },
+
+  /**
+   * PUT /api/documents/:id/file (multipart/form-data)
+   * In-place document physical file replacement (Admin / Super Admin only).
+   */
+  async replaceDocumentFile(
+    documentId: number,
+    file: File
+  ): Promise<DocumentFileReplacementResponse> {
+    const formData = new FormData();
+    formData.append("file", file);
+
+    return apiRequest<DocumentFileReplacementResponse>(
+      `/api/documents/${documentId}/file`,
+      {
+        method: "PUT",
+        body: formData,
+      }
+    );
+  },
+
+  /**
+   * POST /api/documents/:id/index
+   * Re-indexes a document in the search service (FastAPI).
+   */
+  async reindexDocument(
+    documentId: number
+  ): Promise<{ document_id: number; index_status: string; result?: any }> {
+    return apiRequest<{ document_id: number; index_status: string; result?: any }>(
+      `/api/documents/${documentId}/index`,
+      {
+        method: "POST",
       }
     );
   },
@@ -1389,7 +1446,7 @@ export const weeklyMeetingApi = {
    * Securely downloads photo as a binary Blob with JWT authentication and single-retry on 401.
    */
   async getPhotoBlob(photoId: number): Promise<Blob> {
-    const url = `${API_BASE_URL}/api/weekly-meetings/photos/${photoId}`;
+    const url = buildApiUrl(`/api/weekly-meetings/photos/${photoId}`);
     const response = await apiBinaryRequest(url, { method: "GET" });
 
     if (!response.ok) {
@@ -1422,7 +1479,7 @@ export const weeklyMeetingApi = {
    * Securely downloads meeting document with token refresh and Content-Disposition parsing.
    */
   async downloadDocument(meetingId: number, fallbackFileName?: string): Promise<void> {
-    const url = `${API_BASE_URL}/api/weekly-meetings/${meetingId}/document/download`;
+    const url = buildApiUrl(`/api/weekly-meetings/${meetingId}/document/download`);
     const response = await apiBinaryRequest(url, { method: "GET" });
 
     if (!response.ok) {

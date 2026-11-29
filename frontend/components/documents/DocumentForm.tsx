@@ -17,7 +17,8 @@ import {
   documentApi,
   ApiClientError,
 } from "@/lib/api-client";
-import { useAuth } from "@/lib/auth";
+import { useAuth, isAdminEquivalent } from "@/lib/auth";
+import { useUnsavedChangesWarning } from "@/lib/hooks";
 import type {
   Section,
   Category,
@@ -26,6 +27,7 @@ import type {
   DocumentUploadResponse,
   DocumentUpdateResponse,
   DocumentUpdatePayload,
+  DocumentFileReplacementResponse,
   DocumentModule,
   DocumentPhoto,
 } from "@/types";
@@ -147,6 +149,12 @@ export function DocumentForm({
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  // In-place replacement file state (Edit mode for Admin/Super Admin)
+  const [replacementFile, setReplacementFile] = useState<File | null>(null);
+  const [replacementFileError, setReplacementFileError] = useState<string | null>(null);
+  const replacementFileInputRef = useRef<HTMLInputElement>(null);
+  const canReplaceFile = isEdit && isAdminEquivalent(user) && document?.source_type === "file";
+
   // Validation & Submission
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [serverError, setServerError] = useState<string | null>(null);
@@ -179,6 +187,100 @@ export function DocumentForm({
   } | null>(null);
   const [photoEditPartialError, setPhotoEditPartialError] = useState<string | null>(null);
   const mainDocumentResultRef = useRef<DocumentUploadResponse | null>(null);
+
+  // Dirty state tracking (Section 4.A)
+  const defaultSectionId = useMemo(() => {
+    if (document) return document.section.section_id;
+    if (initialSectionId) return initialSectionId;
+    if (isStaff && user?.division?.section_id) return user.division.section_id;
+    return "";
+  }, [document, initialSectionId, isStaff, user?.division?.section_id]);
+
+  const initialTagIds = useMemo(() => {
+    if (document?.tags) {
+      return document.tags.map((t) => t.tag_id).sort((a, b) => a - b);
+    }
+    return [];
+  }, [document?.tags]);
+
+  const currentTagIds = useMemo(() => {
+    return [...selectedTagIds].sort((a, b) => a - b);
+  }, [selectedTagIds]);
+
+  const isTagsDirty = useMemo(() => {
+    if (initialTagIds.length !== currentTagIds.length) return true;
+    return initialTagIds.some((id, idx) => id !== currentTagIds[idx]);
+  }, [initialTagIds, currentTagIds]);
+
+  const isFormDirty = useMemo(() => {
+    if (isEdit) {
+      const initialSourceType = document?.source_type || "file";
+      const initialUrl = (document?.external_url || "").trim();
+      const initialTitle = (document?.title || "").trim();
+      const initialDesc = (document?.description || "").trim();
+      const initialSecId = document?.section?.section_id;
+      const initialCatId = document?.category?.category_id ?? "";
+      const initialYearVal = document?.year ?? new Date().getFullYear();
+      const initialRefLink = (document?.references_link || "").trim();
+
+      return (
+        sourceType !== initialSourceType ||
+        externalUrl.trim() !== initialUrl ||
+        title.trim() !== initialTitle ||
+        description.trim() !== initialDesc ||
+        (sectionId !== "" && Number(sectionId) !== initialSecId) ||
+        (categoryId !== "" && Number(categoryId) !== initialCatId) ||
+        (year !== "" && Number(year) !== initialYearVal) ||
+        referencesLink.trim() !== initialRefLink ||
+        isTagsDirty ||
+        stagedPhotos.length > 0 ||
+        markedForDeletionPhotoIds.length > 0 ||
+        replacementFile !== null
+      );
+    }
+
+    // Upload mode
+    return Boolean(
+      file !== null ||
+      (sourceType === "google_drive" && externalUrl.trim()) ||
+      sourceType !== "file" ||
+      title.trim() ||
+      description.trim() ||
+      (sectionId !== "" && sectionId !== defaultSectionId) ||
+      categoryId !== "" ||
+      (year !== "" && Number(year) !== new Date().getFullYear()) ||
+      referencesLink.trim() ||
+      selectedTagIds.length > 0 ||
+      stagedPhotos.length > 0
+    );
+  }, [
+    isEdit,
+    document,
+    sourceType,
+    externalUrl,
+    title,
+    description,
+    sectionId,
+    defaultSectionId,
+    categoryId,
+    year,
+    referencesLink,
+    isTagsDirty,
+    file,
+    replacementFile,
+    selectedTagIds.length,
+    stagedPhotos.length,
+    markedForDeletionPhotoIds.length,
+  ]);
+
+  const {
+    triggerConfirm,
+    bypassNavigation,
+    confirmDialog,
+  } = useUnsavedChangesWarning({
+    isDirty: isFormDirty,
+    isSubmitting,
+  });
 
   // Staged previews ref for leak-free Object URL cleanup on unmount
   const stagedPreviewsRef = useRef<string[]>([]);
@@ -265,6 +367,7 @@ export function DocumentForm({
           ? "/sop"
           : "/program";
 
+      bypassNavigation();
       if (onSuccess && mainDocumentResultRef.current) {
         onSuccess(mainDocumentResultRef.current);
       } else {
@@ -300,6 +403,7 @@ export function DocumentForm({
         ? "/sop"
         : "/program";
 
+    bypassNavigation();
     if (onSuccess && mainDocumentResultRef.current) {
       onSuccess(mainDocumentResultRef.current);
     } else {
@@ -411,6 +515,49 @@ export function DocumentForm({
     setIsDragging(false);
     if (e.dataTransfer.files && e.dataTransfer.files[0]) {
       validateAndSetFile(e.dataTransfer.files[0]);
+    }
+  };
+
+  // In-place replacement file handlers (Edit mode)
+  const validateAndSetReplacementFile = (selectedFile: File) => {
+    const ext = "." + selectedFile.name.split(".").pop()?.toLowerCase();
+    if (!ALLOWED_EXTENSIONS.includes(ext)) {
+      setReplacementFileError(
+        `Format file ${ext} tidak didukung. Harap pilih file PDF, DOCX, XLSX, PPTX, atau CSV.`
+      );
+      setReplacementFile(null);
+      if (replacementFileInputRef.current) {
+        replacementFileInputRef.current.value = "";
+      }
+      return;
+    }
+
+    if (selectedFile.size > MAX_FILE_SIZE_BYTES) {
+      setReplacementFileError(
+        `Ukuran file melebihi batas maksimal 25 MB (${formatFileSize(selectedFile.size)}).`
+      );
+      setReplacementFile(null);
+      if (replacementFileInputRef.current) {
+        replacementFileInputRef.current.value = "";
+      }
+      return;
+    }
+
+    setReplacementFileError(null);
+    setReplacementFile(selectedFile);
+  };
+
+  const handleReplacementFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files[0]) {
+      validateAndSetReplacementFile(e.target.files[0]);
+    }
+  };
+
+  const handleCancelReplacementFile = () => {
+    setReplacementFile(null);
+    setReplacementFileError(null);
+    if (replacementFileInputRef.current) {
+      replacementFileInputRef.current.value = "";
     }
   };
 
@@ -600,6 +747,10 @@ export function DocumentForm({
       }
     }
 
+    if (replacementFileError) {
+      return false;
+    }
+
     setFieldErrors(errors);
     return Object.keys(errors).length === 0;
   };
@@ -626,6 +777,25 @@ export function DocumentForm({
 
       if (isEdit && document) {
         // --- EDIT MODE ---
+        // 0. Physical file replacement (Admin / Super Admin only)
+        let replacementResult: DocumentFileReplacementResponse | null = null;
+        if (canReplaceFile && replacementFile) {
+          try {
+            replacementResult = await documentApi.replaceDocumentFile(
+              document.document_id,
+              replacementFile
+            );
+          } catch (fileErr) {
+            const fileErrMsg =
+              fileErr instanceof Error
+                ? fileErr.message
+                : "Gagal mengganti berkas dokumen fisik.";
+            setServerError(fileErrMsg);
+            setIsSubmitting(false);
+            return;
+          }
+        }
+
         // 1. Update metadata
         const payload: DocumentUpdatePayload = {
           title: title.trim(),
@@ -699,6 +869,7 @@ export function DocumentForm({
         // 4. Completion check
         if (failedDeleteIds.length === 0 && !uploadErrorMessage) {
           // All operations succeeded!
+          bypassNavigation();
           const targetModule = document?.module || module;
           const basePath =
             targetModule === "knowledge_center"
@@ -789,6 +960,7 @@ export function DocumentForm({
         }
 
         // Step 3: Success navigation
+        bypassNavigation();
         if (onSuccess && uploadRes) {
           onSuccess(uploadRes);
         } else {
@@ -824,25 +996,27 @@ export function DocumentForm({
   };
 
   const handleCancelClick = () => {
-    if (onCancel) {
-      onCancel();
-    } else {
-      const targetModule = document?.module || module;
-      const basePath =
-        targetModule === "knowledge_center"
-          ? "/knowledge-center"
-          : targetModule === "sop"
-          ? "/sop"
-          : "/program";
-
-      if (isEdit && document) {
-        router.push(`${basePath}/dokumen/${document.document_id}`);
-      } else if (sectionId) {
-        router.push(`${basePath}?section=${sectionId}`);
+    triggerConfirm(() => {
+      if (onCancel) {
+        onCancel();
       } else {
-        router.push(basePath);
+        const targetModule = document?.module || module;
+        const basePath =
+          targetModule === "knowledge_center"
+            ? "/knowledge-center"
+            : targetModule === "sop"
+            ? "/sop"
+            : "/program";
+
+        if (isEdit && document) {
+          router.push(`${basePath}/dokumen/${document.document_id}`);
+        } else if (sectionId) {
+          router.push(`${basePath}?section=${sectionId}`);
+        } else {
+          router.push(basePath);
+        }
       }
-    }
+    });
   };
 
   return (
@@ -1140,6 +1314,120 @@ export function DocumentForm({
               errorMessage={fieldErrors.external_url}
               helperText="Mendukung tautan resmi Google Docs, Google Sheets, atau Google Slides."
             />
+          </div>
+        ) : canReplaceFile ? (
+          <div className="flex flex-col gap-3 p-4 sm:p-5 rounded-xl border border-border-default/80 bg-gray-50/70">
+            <input
+              type="file"
+              ref={replacementFileInputRef}
+              onChange={handleReplacementFileChange}
+              accept={ALLOWED_EXTENSIONS.join(",")}
+              className="hidden"
+            />
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-semibold text-text-muted uppercase tracking-wider">
+                Berkas Dokumen Fisik
+              </label>
+              <span className="text-xs text-text-secondary bg-white px-2.5 py-1 rounded-md border border-border-default/60 font-medium">
+                In-Place Replacement
+              </span>
+            </div>
+
+            {/* Current File Information */}
+            <div className="flex items-center justify-between gap-3 bg-white p-3 rounded-lg border border-border-default/60">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-lg bg-gray-100 text-text-secondary flex items-center justify-center shrink-0">
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.5L19 7.5V19a2 2 0 01-2 2z" />
+                  </svg>
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] font-bold uppercase tracking-wider bg-gray-100 text-text-secondary px-1.5 py-0.5 rounded">
+                      Saat Ini
+                    </span>
+                    <p className="text-sm font-semibold text-text-primary truncate">
+                      {document?.file_name}
+                    </p>
+                  </div>
+                  <p className="text-xs text-text-muted mt-0.5">
+                    {document ? `${formatFileSize(document.file_size)} • Tersimpan di server` : ""}
+                  </p>
+                </div>
+              </div>
+
+              {!replacementFile && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => replacementFileInputRef.current?.click()}
+                  className="shrink-0"
+                >
+                  <svg className="w-3.5 h-3.5 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                  </svg>
+                  Ganti Berkas
+                </Button>
+              )}
+            </div>
+
+            {/* Selected Replacement File Preview */}
+            {replacementFile && (
+              <div className="flex flex-col gap-2 p-3 rounded-lg border border-[#B3D692] bg-[#F4F9EC]">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-lg bg-[#EAF3DC] text-[#366B14] flex items-center justify-center shrink-0">
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                      </svg>
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-[10px] font-bold uppercase tracking-wider bg-[#366B14] text-white px-1.5 py-0.5 rounded">
+                          Berkas Pengganti
+                        </span>
+                        <p className="text-sm font-semibold text-text-primary truncate">
+                          {replacementFile.name}
+                        </p>
+                      </div>
+                      <p className="text-xs text-[#366B14] font-medium mt-0.5">
+                        {formatFileSize(replacementFile.size)} • Siap diunggah menggantikan berkas lama
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => replacementFileInputRef.current?.click()}
+                      className="text-xs text-text-secondary hover:text-text-primary"
+                    >
+                      Pilih Lain
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="danger"
+                      size="sm"
+                      onClick={handleCancelReplacementFile}
+                      className="text-xs"
+                    >
+                      Batal
+                    </Button>
+                  </div>
+                </div>
+
+                <p className="text-[11px] text-text-muted mt-1 leading-relaxed">
+                  Catatan: ID dokumen ({document?.document_id}), relasi foto, dan riwayat aktivitas tetap dipertahankan. Indeks pencarian (TF-IDF) akan diperbarui otomatis setelah Anda menyimpan.
+                </p>
+              </div>
+            )}
+
+            {replacementFileError && (
+              <p className="text-xs text-error font-medium">{replacementFileError}</p>
+            )}
           </div>
         ) : (
           <div className="flex flex-col gap-1.5 p-4 rounded-xl border border-border-default/80 bg-gray-50/70">
@@ -1614,6 +1902,9 @@ export function DocumentForm({
           </div>
         )}
       </ConfirmDialog>
+
+      {/* Unsaved Form Warning Confirmation Dialog */}
+      {confirmDialog}
     </form>
   );
 }

@@ -162,6 +162,23 @@ async function safeUnlink(filePath) {
 }
 
 /**
+ * Unlinks a file given its relative path (e.g. documents/2026/uuid.pdf).
+ * Ensures path traversal safety by asserting that resolved path starts with uploadRoot.
+ *
+ * @param {string} relativeFilePath
+ */
+async function safeUnlinkRelativeFile(relativeFilePath) {
+  if (!relativeFilePath || typeof relativeFilePath !== 'string') return;
+  const uploadRoot = path.resolve(env.upload.dir);
+  const absolutePath = path.resolve(uploadRoot, relativeFilePath);
+  if (!absolutePath.startsWith(uploadRoot)) {
+    console.warn(`[PATH_TRAVERSAL_PREVENTED] Path traversal attempt in safeUnlinkRelativeFile: ${relativeFilePath}`);
+    return;
+  }
+  await safeUnlink(absolutePath);
+}
+
+/**
  * Defensive filter for hybrid search service results:
  * Excludes items with non-finite, zero, or negative similarity_score while preserving
  * positive scores (even very small ones) without destructive rounding.
@@ -1355,12 +1372,189 @@ async function reindexDocument({ documentId, user }) {
   }
 
   const indexResult = await searchService.indexDocument(documentId);
+  if (indexResult && indexResult.success === false) {
+    try {
+      await documentRepository.update(documentId, { indexStatus: 'failed' });
+    } catch {}
+  }
   const updatedDoc = await documentRepository.findById(documentId);
 
   return {
     document_id: documentId,
     index_status: updatedDoc ? updatedDoc.index_status : 'unknown',
     result: indexResult,
+  };
+}
+
+/**
+ * Replaces the physical file of an existing document in-place. (Admin & Super Admin only)
+ * Updates file_path, file_name, file_size, file_type, and resets index_status.
+ * Preserves document_id, created_at, user_id, module, section, tags, and document_photos.
+ * Triggers automatic re-indexing via search service.
+ *
+ * @param {object} params
+ * @param {number} params.documentId
+ * @param {object} params.user Current user
+ * @param {object} params.file Multer file object
+ * @param {object} [params.requestContext] Request network context { ip, userAgent }
+ * @returns {Promise<object>}
+ */
+async function replaceDocumentFile({ documentId, user, file, requestContext = {} }) {
+  assertValidAuthenticatedRole(user);
+
+  if (!isAdminEquivalentRole(user.role_id)) {
+    if (file && file.path) {
+      await safeUnlink(file.path);
+    }
+    throw new AppError(
+      'FORBIDDEN',
+      403,
+      'Hanya Admin atau Super Admin yang berwenang mengganti berkas fisik dokumen.'
+    );
+  }
+
+  const parsedId = parseInt(documentId, 10);
+  if (!Number.isInteger(parsedId) || parsedId <= 0) {
+    if (file && file.path) {
+      await safeUnlink(file.path);
+    }
+    throw new AppError('NOT_FOUND', 404, 'Dokumen tidak ditemukan.');
+  }
+
+  if (!file) {
+    throw new AppError('VALIDATION_ERROR', 400, 'Berkas dokumen baru wajib diunggah.', [
+      { field: 'file', message: 'Berkas dokumen baru wajib diunggah.' },
+    ]);
+  }
+
+  const doc = await documentRepository.findById(parsedId);
+  if (!doc || !ALLOWED_MODULES.includes(doc.module) || doc.deleted_at !== null) {
+    await safeUnlink(file.path);
+    throw new AppError('NOT_FOUND', 404, 'Dokumen tidak ditemukan.');
+  }
+
+  if (doc.source_type !== 'file') {
+    await safeUnlink(file.path);
+    throw new AppError(
+      'VALIDATION_ERROR',
+      400,
+      'Penggantian berkas hanya dapat dilakukan untuk dokumen bertipe berkas lokal.'
+    );
+  }
+
+  const ext = path.extname(file.originalname).toLowerCase();
+  const initialIndexStatus = ['.xlsx', '.pptx'].includes(ext) ? 'no_text' : 'pending';
+
+  const sanitizedOriginalName = path
+    .basename(file.originalname)
+    .replace(/[\/\\]/g, '')
+    .substring(0, 255);
+
+  const yearFolder = new Date().getUTCFullYear().toString();
+  const relativeFilePath = `documents/${yearFolder}/${file.filename}`;
+  const fileMimeType = file.mimetype;
+  const fileSize = file.size;
+  const oldRelativeFilePath = doc.file_path;
+
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+
+    await documentRepository.update(
+      parsedId,
+      {
+        filePath: relativeFilePath,
+        fileName: sanitizedOriginalName,
+        fileType: fileMimeType,
+        fileSize,
+        indexStatus: initialIndexStatus,
+      },
+      conn
+    );
+
+    await activityLogService.logActivity(
+      {
+        action: 'DOCUMENT_FILE_REPLACED',
+        entityType: 'document',
+        entityId: parsedId,
+        description: `Mengganti berkas fisik dokumen '${doc.title}' dengan '${sanitizedOriginalName}'`,
+        actor: user,
+        metadata: {
+          old_file_name: doc.file_name,
+          new_file_name: sanitizedOriginalName,
+          old_file_size: doc.file_size,
+          new_file_size: fileSize,
+          old_file_path: oldRelativeFilePath,
+          new_file_path: relativeFilePath,
+        },
+      },
+      conn
+    );
+
+    await conn.commit();
+  } catch (err) {
+    await conn.rollback();
+    // Rollback: safe unlink the newly uploaded file to prevent orphans
+    await safeUnlink(file.path);
+    throw err;
+  } finally {
+    conn.release();
+  }
+
+  // Safe cleanup: only unlink the old file AFTER database transaction has committed successfully
+  if (oldRelativeFilePath && oldRelativeFilePath !== relativeFilePath) {
+    try {
+      const otherRefs = await documentRepository.countOtherFileReferences(
+        oldRelativeFilePath,
+        parsedId
+      );
+      if (otherRefs === 0) {
+        await safeUnlinkRelativeFile(oldRelativeFilePath);
+      }
+    } catch (cleanErr) {
+      console.warn(
+        `[CLEANUP_WARNING] Gagal menghapus berkas lama ${oldRelativeFilePath}:`,
+        cleanErr.message
+      );
+    }
+  }
+
+  // Search service automatic re-indexing
+  let indexResult = null;
+  let reindexError = null;
+
+  if (initialIndexStatus !== 'no_text') {
+    try {
+      indexResult = await searchService.indexDocument(parsedId);
+      if (indexResult && indexResult.success === false) {
+        reindexError = indexResult.error || 'Pengindeksan teks gagal pada search service.';
+        await documentRepository.update(parsedId, { indexStatus: 'failed' });
+      }
+    } catch (idxErr) {
+      reindexError = idxErr.message;
+      try {
+        await documentRepository.update(parsedId, { indexStatus: 'failed' });
+      } catch {}
+      console.warn(
+        `[SEARCH_SERVICE] Re-index failed after file replacement for document ${parsedId}:`,
+        idxErr.message
+      );
+    }
+  }
+
+  const updatedDoc = await documentRepository.findById(parsedId);
+
+  return {
+    document_id: parsedId,
+    file_name: sanitizedOriginalName,
+    file_size: fileSize,
+    file_type: fileMimeType,
+    index_status: updatedDoc ? updatedDoc.index_status : initialIndexStatus,
+    reindex_result: indexResult,
+    reindex_error: reindexError,
+    message: reindexError
+      ? 'Berkas dokumen berhasil diganti, namun pengindeksan teks gagal. Silakan gunakan tombol Indeks Ulang.'
+      : 'Berkas dokumen berhasil diganti dan diindeks ulang.',
   };
 }
 
@@ -1550,5 +1744,6 @@ module.exports = {
   deleteDocument,
   restoreDocument,
   reindexDocument,
+  replaceDocumentFile,
   validateGoogleDriveUrl,
 };

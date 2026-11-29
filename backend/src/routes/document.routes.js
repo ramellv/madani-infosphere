@@ -194,6 +194,24 @@ router.delete(
 // PATCH /api/documents/:id — Edit document metadata
 router.patch('/:id', authenticate, requireRole(...VALID_ROLE_IDS), documentController.updateDocument);
 
+// PUT /api/documents/:id/file — Replace document physical file in-place (Admin & Super Admin only)
+router.put(
+  '/:id/file',
+  authenticate,
+  requireRole(...ADMIN_EQUIVALENT_ROLE_IDS),
+  uploadMiddleware,
+  documentController.replaceDocumentFile
+);
+
+// POST /api/documents/:id/file — Alias for PUT /api/documents/:id/file
+router.post(
+  '/:id/file',
+  authenticate,
+  requireRole(...ADMIN_EQUIVALENT_ROLE_IDS),
+  uploadMiddleware,
+  documentController.replaceDocumentFile
+);
+
 // DELETE /api/documents/:id — Document soft deletion (Admin & Super Admin only)
 router.delete(
   '/:id',

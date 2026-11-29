@@ -357,6 +357,26 @@ async function update(documentId, updateData, connection) {
     fields.push('external_url = ?');
     params.push(updateData.externalUrl);
   }
+  if (updateData.filePath !== undefined) {
+    fields.push('file_path = ?');
+    params.push(updateData.filePath);
+  }
+  if (updateData.fileName !== undefined) {
+    fields.push('file_name = ?');
+    params.push(updateData.fileName);
+  }
+  if (updateData.fileSize !== undefined) {
+    fields.push('file_size = ?');
+    params.push(updateData.fileSize);
+  }
+  if (updateData.fileType !== undefined) {
+    fields.push('file_type = ?');
+    params.push(updateData.fileType);
+  }
+  if (updateData.indexStatus !== undefined) {
+    fields.push('index_status = ?');
+    params.push(updateData.indexStatus);
+  }
 
   if (fields.length === 0) {
     return false;
@@ -823,6 +843,22 @@ async function findTrash({ search, page = 1, limit = 10 } = {}) {
   return { items, totalItems };
 }
 
+/**
+ * Counts how many other active document records reference the exact same file_path.
+ *
+ * @param {string} filePath
+ * @param {number} excludeDocumentId
+ * @param {import('mysql2/promise').Connection} [connection]
+ * @returns {Promise<number>}
+ */
+async function countOtherFileReferences(filePath, excludeDocumentId, connection) {
+  if (!filePath) return 0;
+  const db = connection || pool;
+  const query = 'SELECT COUNT(*) AS total FROM documents WHERE file_path = ? AND document_id != ? AND deleted_at IS NULL';
+  const [rows] = await db.query(query, [filePath, excludeDocumentId]);
+  return rows[0]?.total || 0;
+}
+
 module.exports = {
   findAll,
   findById,
@@ -835,4 +871,5 @@ module.exports = {
   update,
   deleteById,
   setTags,
+  countOtherFileReferences,
 };
